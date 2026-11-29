@@ -19,22 +19,39 @@ Programa que controla a **X32 da transmissão** pela rede (OSC), com automaçõe
 
 ---
 
-## 1. Instalação (Windows)
+## 1. Instalação (Windows) — pelo instalador
 
-1. Instale o **Python 3.10+** em python.org e marque *“Add Python to PATH”*.
-2. Copie esta pasta para o PC da transmissão.
-3. Dê dois cliques em **`instalar.bat`** (ele instala numpy, scipy e sounddevice).
-4. Para treinar sem mesa: **`simular.bat`**. Para usar de verdade: **`iniciar.bat`**.
+1. Baixe o **`X32Facil-Instalador-x.y.z.exe`** na página **Releases** do repositório no GitHub.
+2. Dê dois cliques e siga o assistente. Não precisa instalar Python.
+   - Deixe marcada a opção **Liberar no Firewall** para abrir o painel no tablet/celular e achar a mesa na rede.
+3. No Menu Iniciar aparecem:
+   - **X32 Fácil** — abre o programa e o painel (http://localhost:8032).
+   - **X32 Fácil (modo treino, sem mesa)** — tudo simulado, nada é enviado à mesa.
+   - **Pasta da configuração** — onde fica o `config.json`.
+4. Para sair, feche a janela preta do programa.
 
-## 1b. Atualizar uma instalação que já existe
+**Onde fica a configuração:** `%APPDATA%\X32 Facil\config.json` (com `presets_meus.json` e `config.simulacao.json`). Na primeira vez ele é criado a partir do `config.exemplo.json`. Atualizar ou desinstalar **não apaga** essa pasta.
 
-Feche o programa e copie os arquivos novos por cima dos antigos, **menos o `config.json`**: ele guarda a mesa, a placa, o OBS (com a senha), os grupos, as cenas e o automix. O `config.json` deste pacote já vem com a mesa (192.168.10.212), a placa (X_UF 01/02) e o OBS (192.168.10.252, fonte Mic/Aux) da igreja, mas sem a senha do OBS.
+**Vindo da versão em pasta (iniciar.bat):** copie o `config.json` e o `presets_meus.json` da pasta antiga para a **Pasta da configuração** (com o programa fechado) e apague os atalhos antigos.
 
-**Atalho:** clique com o botão direito no `iniciar.bat` → *Enviar para → Área de trabalho (criar atalho)*; para o Menu Iniciar, botão direito no atalho → *Fixar no Iniciar*.
+## 1b. Atualizar
+
+Baixe o instalador da versão nova e instale por cima. A configuração é mantida.
+
+## 1c. Rodar pelo código-fonte (desenvolvimento)
+
+1. Instale o **Python 3.10+** e marque *“Add Python to PATH”*.
+2. `instalar.bat` (ou `pip install -r requirements.txt`).
+3. `simular.bat` para treinar, `iniciar.bat` para usar. Nesse modo o `config.json` fica na própria pasta (é criado a partir do `config.exemplo.json` e **não vai para o Git**).
+4. Testes: `python tests/test_basico.py`.
+
+## 1d. Gerar o instalador
+
+É automático: a cada envio para o GitHub, o Actions roda os testes, gera o executável (PyInstaller), testa o executável no modo treino e gera o instalador (Inno Setup), disponível em *Actions → execução → Artifacts*. Para publicar uma versão em **Releases**, crie uma tag `vX.Y.Z` (ex.: `git tag v1.0.1 && git push origin v1.0.1`) e lembre de atualizar `__version__` no `app.py`. Os arquivos ficam em `packaging/`.
 
 ## 2. Preparar a X32 da transmissão
 
-1. **Rede:** ligue a mesa na rede da igreja e veja o IP em *Setup → Network*. Coloque esse IP em `config.json` → `x32.ip`.
+1. **Rede:** ligue a mesa na rede da igreja e veja o IP em *Setup → Network*. Coloque esse IP em **Configurar** (ou em `config.json` → `x32.ip`).
 2. **Áudio para o PC (X-USB):** o PC precisa receber o **Main L/R** da mesa da transmissão (é isso que o OBS transmite e o programa mede).
    - *Routing → Outputs*: Output 1 = Main L, Output 2 = Main R.
    - *Routing → Card Output*: bloco 1‑8 = Out 1‑8.

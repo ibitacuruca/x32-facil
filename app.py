@@ -17,7 +17,32 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 from engine import Engine
 
+__version__ = "1.0.0"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, "frozen", False)  # True quando roda pelo instalador (PyInstaller)
+
+
+def data_dir():
+    """Pasta onde ficam config.json, config.simulacao.json e presets_meus.json.
+
+    Rodando pelo código-fonte: a própria pasta do programa (como sempre foi).
+    Rodando instalado: %APPDATA%\\X32 Facil, porque Arquivos de Programas não
+    aceita gravação e assim a configuração sobrevive a atualizações.
+    """
+    if not FROZEN:
+        return HERE
+    d = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "X32 Facil")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def ensure_config(path):
+    """Na primeira vez, cria o config.json a partir do config.exemplo.json."""
+    if not os.path.exists(path):
+        import shutil
+        shutil.copy(os.path.join(HERE, "config.exemplo.json"), path)
+        print(f"Configuração nova criada em {path}")
 
 
 def make_handler(engine):
@@ -65,7 +90,7 @@ def make_handler(engine):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=os.path.join(HERE, "config.json"))
+    ap.add_argument("--config", default=None)
     ap.add_argument("--simular", action="store_true")
     ap.add_argument("--listar-audio", action="store_true")
     ap.add_argument("--sem-navegador", action="store_true")
@@ -82,10 +107,21 @@ def main():
                 print(f"[{i}] {d['name']}  ({d['max_input_channels']} entradas)  api={sd.query_hostapis(d['hostapi'])['name']}")
         return
 
+    if FROZEN and os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW(f"X32 Fácil {__version__} — feche esta janela para sair")
+        except Exception:
+            pass
+    print(f"X32 Fácil {__version__}")
+
+    if args.config is None:
+        args.config = os.path.join(data_dir(), "config.json")
+        ensure_config(args.config)
     config_path = args.config
     if args.simular:
         # no treino, as alterações vão para um arquivo separado e não estragam o config real
-        sim_path = os.path.join(HERE, "config.simulacao.json")
+        sim_path = os.path.join(os.path.dirname(os.path.abspath(args.config)), "config.simulacao.json")
         if not os.path.exists(sim_path):
             import shutil
             shutil.copy(args.config, sim_path)

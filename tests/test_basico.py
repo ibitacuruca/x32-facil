@@ -196,7 +196,7 @@ def _sim_engine(tmpdir):
     import json, shutil
     from engine import Engine
     cfgp = os.path.join(tmpdir, "config.json")
-    shutil.copy(os.path.join(os.path.dirname(__file__), "..", "config.json"), cfgp)
+    shutil.copy(os.path.join(os.path.dirname(__file__), "..", "config.exemplo.json"), cfgp)
     cfg = json.load(open(cfgp, encoding="utf-8"))
     cfg["x32"]["dry_run"] = True
     cfg["audio"]["enabled"] = False
