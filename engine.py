@@ -89,6 +89,9 @@ class AudioInput:
             self.error = "medição desativada no config"
             return
         if self.cfg.get("simulate"):
+            if self.cfg.get("replay"):          # o som vem da gravação (reproducao.Player)
+                self.ok, self.device_name = True, "gravação"
+                return
             threading.Thread(target=self._sim_loop, daemon=True).start()
             self.ok = True
             return
@@ -216,6 +219,23 @@ class Engine:
         from automix import Automix
         self.automix = Automix(self)
 
+        # áudio de vários canais pela placa USB: gravação multipista e detector de voz
+        from multicanal import CardCapture
+        from gravacao import Recorder
+        from voz import VoiceDetector
+        self.capture = CardCapture(cfg.setdefault("multicanal", {}), self.x32,
+                                   simulate=bool(cfg["audio"].get("simulate")))
+        self.recorder = Recorder(self, self.capture)
+        self.vad = VoiceDetector(self, self.capture)
+        from atualizacao import Updater
+        self.updater = Updater(self)
+        self.player = None
+        rp = cfg.get("replay")
+        if rp:
+            from reproducao import Player
+            self.player = Player(self, rp["pasta"], rp.get("inicio", 0.0), rp.get("repetir", False))
+            self.capture.external = True
+
     def _load_groups(self):
         self.groups = {k: {"label": g.get("label", k), "strips": parse_strips(g.get("strips", []))}
                        for k, g in self.cfg.setdefault("groups", {}).items()}
@@ -224,8 +244,10 @@ class Engine:
         if not self.config_path:
             return
         tmp = self.config_path + ".tmp"
+        data = {k: v for k, v in self.cfg.items() if k != "replay"}      # reprodução não é salva
+        data["audio"] = {k: v for k, v in self.cfg.get("audio", {}).items() if k != "replay"}
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.cfg, f, ensure_ascii=False, indent=2)
+            json.dump(data, f, ensure_ascii=False, indent=2)
         os.replace(tmp, self.config_path)
 
     # ------------------------------------------------------------ partida
@@ -233,15 +255,20 @@ class Engine:
         self.x32.start()
         self.audio.start()
         self.automix.start()
-        if self.x32.dry_run:
+        if self.player:
+            self.player.start()
+        elif self.x32.dry_run:
             from automix import SimMeters
             SimMeters(self).start()
+        self.vad.start()
         if self.cfg["obs"].get("enabled", True):
             self.obs.start()
             threading.Thread(target=self._protect_loop, daemon=True).start()
         else:
             self.protect_status = "desativada no config"
         threading.Thread(target=self._watch_desk, daemon=True).start()
+        if not self.player:
+            self.updater.start()
 
     def _watch_desk(self):
         """Sempre que a mesa (re)conecta, lê nomes, cores, faders e mutes de tudo."""
@@ -677,11 +704,17 @@ class Engine:
             "fading": self.fading,
             "messages": list(self.messages),
             "automix": self.automix.snapshot(),
+            "rec": self.recorder.snapshot(),
+            "voz": self.vad.snapshot(),
+            "replay": self.player.snapshot() if self.player else None,
+            "update": self.updater.snapshot(),
         }
 
     # ------------------------------------------------------------ ações vindas da tela
     def action(self, a: dict):
         kind = a.get("action")
+        if kind not in ("obs_refresh", "audio_devices", "discover", "ch_suggest", "rec_devices", "update_check"):
+            self.recorder.log_action(a)
         if kind == "group_mute": self.set_group_mute(a["group"], bool(a["muted"]))
         elif kind == "group_trim": self.trim_group(a["group"], float(a["db"]))
         elif kind == "scene": self.apply_scene(a["id"])
@@ -789,6 +822,61 @@ class Engine:
             self._save_groups(a["groups"])
         elif kind == "save_scenes":
             self._save_scenes(a["scenes"])
+        # ---- gravação multipista e detector de voz
+        elif kind == "rec_start":
+            self.recorder.start(a.get("label") or "culto")
+        elif kind == "rec_stop":
+            threading.Thread(target=self.recorder.stop, daemon=True).start()
+        elif kind == "rec_config":
+            from multicanal import build_map
+            mc = self.cfg["multicanal"]
+            if a.get("mapa") is not None:
+                build_map(a["mapa"])                      # valida antes de salvar
+                mc["mapa"] = a["mapa"]
+            if a.get("device") is not None:
+                mc["device"] = a["device"].strip()
+            g = self.cfg["gravacao"]
+            if a.get("pasta") is not None:
+                g["pasta"] = a["pasta"].strip()
+            if a.get("min_livre_gb") is not None:
+                g["min_livre_gb"] = max(1, float(a["min_livre_gb"]))
+            self.save_config()
+            if self.vad.enabled:
+                self.vad.enable(True, save=False)
+            self.say("Gravação multipista: configuração salva")
+        elif kind == "rec_devices":
+            from multicanal import plan_streams, build_map
+            try:
+                import sounddevice as sd
+                devs = [dict(d, index=i) for i, d in enumerate(sd.query_devices())]
+            except Exception as ex:
+                return {"devices": [], "error": str(ex)}
+            mc = self.cfg["multicanal"]
+            plan, missing = plan_streams(devs, mc.get("device", "X_UF"), list(build_map(mc.get("mapa"))))
+            return {"devices": AudioInput.list_devices(),
+                    "plan": [{"name": n, "card": sorted(c)} for _, n, c in plan], "missing": missing}
+        # ---- atualização
+        elif kind == "update_check":
+            self.updater.check()
+            if self.updater.error:
+                raise ValueError(self.updater.error)
+            if not self.updater.available():
+                self.say(f"Você já tem a versão mais nova ({self.updater.snapshot()['current']})")
+        elif kind == "update_install":
+            self.updater.install()
+        elif kind == "voz":
+            self.vad.enable(bool(a["enabled"]))
+            self.say(f"Detector de voz (IA) {'LIGADO' if self.vad.enabled else 'DESLIGADO'}"
+                     + (f" — {self.vad.error}" if self.vad.error else ""))
+        elif kind == "voz_config":
+            v = self.vad.cfg
+            if a.get("canais") is not None:
+                v["canais"] = [c.strip() for c in a["canais"] if c.strip()]
+            if a.get("limiar") is not None:
+                v["limiar"] = max(0.1, min(0.95, float(a["limiar"])))
+            self.save_config()
+            if self.vad.enabled:
+                self.vad.enable(True, save=False)
         else:
             raise ValueError(f"ação desconhecida: {kind}")
 

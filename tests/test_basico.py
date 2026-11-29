@@ -310,6 +310,155 @@ def test_automix_duck_balance_share_release():
         assert abs(x.get_fader_db("/ch/01") - 0.0) < 0.3
 
 
+def test_multicanal_mapa_e_plano():
+    from multicanal import build_map, plan_streams, parse_range
+    assert parse_range("9-12,15") == [9, 10, 11, 12, 15]
+    m = build_map([{"placa": "9-16", "canais": "ch:1-8"}, {"placa": "25-26", "canais": "auxin:1-2"}])
+    assert m[9] == "/ch/01" and m[16] == "/ch/08" and m[26] == "/auxin/02"
+    try:
+        build_map([{"placa": "9-10", "canais": "ch:1-3"}]); assert False
+    except ValueError:
+        pass
+    pares = [{"index": i, "name": f"X_UF Wave In {a:02d}/{a+1:02d} (Behringer X-UF)", "max_input_channels": 2}
+             for i, a in enumerate(range(1, 33, 2))]
+    plan, missing = plan_streams(pares, "X_UF", [9, 10, 11, 32])
+    assert not missing
+    cols = {c: (n, i) for _, n, cc in plan for c, i in cc.items()}
+    assert cols[9][1] == 0 and cols[10][1] == 1 and "09/10" in cols[9][0] and cols[32][1] == 1
+    multi = [{"index": 0, "name": "ASIO X-USB", "max_input_channels": 32}]
+    plan, missing = plan_streams(multi, "x-usb", [9, 32])
+    assert plan[0][2] == {9: 8, 32: 31} and not missing
+    plan, missing = plan_streams(pares[:4], "X_UF", [9, 10])     # só 01..08 aparecem
+    assert missing == [9, 10]
+
+
+def _engine_sim(tmpdir):
+    import json, shutil
+    from engine import Engine
+    cfgp = os.path.join(tmpdir, "config.json")
+    shutil.copy(os.path.join(os.path.dirname(__file__), "..", "config.exemplo.json"), cfgp)
+    cfg = json.load(open(cfgp, encoding="utf-8"))
+    cfg["x32"]["dry_run"] = True; cfg["audio"]["simulate"] = True; cfg["obs"]["enabled"] = False
+    cfg["gravacao"] = {"pasta": os.path.join(tmpdir, "grav"), "min_livre_gb": 0.01}
+    return Engine(cfg, cfgp)
+
+
+def test_gravacao_multipista_simulada():
+    import json, tempfile
+    import soundfile as sf
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        e = _engine_sim(td)
+        e.start()
+        time.sleep(0.5)
+        e.action({"action": "rec_start", "label": "teste"})
+        e.action({"action": "obs_save", "host": "127.0.0.1", "port": 4455, "password": "SEGREDO"})
+        time.sleep(1.5)
+        e.recorder.stop()
+        folder = e.recorder.folder
+        ses = json.load(open(os.path.join(folder, "sessao.json"), encoding="utf-8"))
+        assert len(ses["canais"]) == 24 and ses["motivo_fim"]
+        f0 = os.path.join(folder, ses["canais"][0]["arquivo"])
+        info = sf.info(f0)
+        assert info.samplerate == 48000 and info.duration > 1.0 and info.subtype == "PCM_24"
+        ev = [json.loads(l) for l in open(os.path.join(folder, "eventos.jsonl"), encoding="utf-8")]
+        assert len(ev) >= 10 and "fader" in ev[0] and "main" in ev[0]["fader"]
+        acoes = open(os.path.join(folder, "acoes.jsonl"), encoding="utf-8").read()
+        assert "SEGREDO" not in acoes and "***" in acoes
+
+
+def test_detector_de_voz_modelo():
+    from voz import SileroVAD, CHUNK
+    v = SileroVAD()
+    rng = np.random.default_rng(0)
+    ruido = (rng.standard_normal(CHUNK * 60) * 0.05).astype(np.float32)
+    probs = [v("a", ruido[i:i + CHUNK]) for i in range(0, len(ruido), CHUNK)]
+    assert max(probs) < 0.5              # ruído não é voz
+    t = np.arange(CHUNK * 60) / 16000
+    acorde = (0.2 * (np.sin(2 * np.pi * 220 * t) + np.sin(2 * np.pi * 330 * t))).astype(np.float32)
+    probs = [v("b", acorde[i:i + CHUNK]) for i in range(0, len(acorde), CHUNK)]
+    assert np.mean(np.array(probs) > 0.5) < 0.1    # instrumento quase nunca conta como voz
+
+
+def test_reproducao_de_gravacao():
+    import json, tempfile
+    import soundfile as sf
+    from engine import Engine
+    from x32 import fader_to_db
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        rec = os.path.join(td, "culto"); os.makedirs(rec)
+        fs = 48000
+        t = np.arange(fs * 3) / fs
+        sf.write(os.path.join(rec, "05 Bass.flac"), (0.3 * np.sin(2 * np.pi * 110 * t)).astype(np.float32), fs, subtype="PCM_24")
+        json.dump({"samplerate": fs, "canais": [{"placa": 9, "canal": "ch:5", "nome": "Bass", "arquivo": "05 Bass.flac"}]},
+                  open(os.path.join(rec, "sessao.json"), "w"))
+        with open(os.path.join(rec, "eventos.jsonl"), "w") as f:
+            f.write(json.dumps({"t": 0, "fader": {"ch:5": 0.0}, "on": {"ch:5": True}}) + "\n")
+            f.write(json.dumps({"t": 1.0, "fader": {"ch:5": -10.0}}) + "\n")
+        e = _engine_sim(td)
+        from reproducao import Player
+        e.player = Player(e, rec)
+        e.capture.external = True
+        e.cfg["audio"]["replay"] = True
+        e.start()
+        time.sleep(1.8)
+        assert e.x32.name_of("/ch/05") == "Bass"
+        assert e.x32.meter_db("/ch/05") > -12                      # medidor vem da gravação
+        assert abs(fader_to_db(e.x32.state["/ch/05/mix/fader"]) + 10) < 0.5   # operador repetido
+        assert e.audio.meter.momentary() > -40                      # mesa virtual alimenta o LUFS
+        e.save_config()
+        e.player.stop()
+        assert "replay" not in json.load(open(e.config_path, encoding="utf-8"))
+
+
+def test_automix_usa_detector_de_voz():
+    import tempfile
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        e = _engine_sim(td)
+        am = e.automix
+        e.x32._fake_desk()
+        p = "/ch/14"
+        am.fast[p] = -20.0; am.floor[p] = -22.0           # nível alto, mas quase igual ao vazamento
+
+        class FakeVAD:
+            def __init__(self, fala): self.fala = fala
+            def has(self, path): return True
+            def speaking(self, path): return self.fala
+        e.vad = None
+        assert not am._chan_active(p, voice=True)         # pelo medidor: não está falando
+        e.vad = FakeVAD(True)
+        assert am._chan_active(p, voice=True)             # IA diz que está falando
+        e.vad = FakeVAD(False)
+        am.fast[p] = -10.0; am.floor[p] = -40.0           # vazamento alto da banda
+        assert not am._chan_active(p, voice=True)         # IA diz que não é voz
+
+
+def test_atualizacao_versoes_e_bloqueios():
+    import tempfile
+    from atualizacao import parse_version, is_newer, pick_asset
+    assert parse_version("v1.10.2") == (1, 10, 2) and parse_version("1.1.0-dev.9") == (1, 1, 0)
+    assert is_newer("1.2.0", "1.1.9") and is_newer("v1.10.0", "1.9.0")
+    assert not is_newer("1.1.0", "1.1.0") and not is_newer("1.0.0", "1.1.0")
+    rel = {"assets": [{"name": "notas.txt"}, {"name": "X32Facil-Instalador-1.2.0.exe", "browser_download_url": "u"}]}
+    assert pick_asset(rel)["name"].endswith("1.2.0.exe")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        e = _engine_sim(td)
+        e.x32.dry_run = False                                  # finge mesa real para testar a trava
+        e.x32.state[e.x32.fader_addr(e.agc_path)] = 0.75        # master aberto (0 dB)
+        e.recorder.recording = True
+        u = e.updater
+        u.latest = {"version": "99.0.0", "url": "http://x", "size": 1, "sha256": "", "name": "a.exe",
+                    "notes": "", "page": ""}
+        assert u.available()
+        b = u.blockers()
+        assert "feche o master" in b and "pare a gravação multipista" in b
+        u.frozen = True
+        try:
+            u.install(); assert False
+        except ValueError as ex:
+            assert "feche o master" in str(ex)
+        e.recorder.recording = False
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -5,6 +5,9 @@
 #ifndef AppVer
   #define AppVer "0.0.0-dev"
 #endif
+#ifndef AppVerNum
+  #define AppVerNum "0.0.0"
+#endif
 
 [Setup]
 AppId={{8F3C2A51-6B7E-4E1D-9A0C-32F4D0E5A932}
@@ -26,6 +29,10 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+VersionInfoVersion={#AppVerNum}
+VersionInfoCompany=Igreja Batista Itacuruçá
+VersionInfoDescription=Instalador do X32 Fácil
+VersionInfoProductName=X32 Fácil
 
 [Languages]
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -52,6 +59,8 @@ Name: "{autodesktop}\X32 Fácil"; Filename: "{app}\X32Facil.exe"; WorkingDir: "{
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""X32 Facil"""; Flags: runhidden; Tasks: firewall
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""X32 Facil"" dir=in action=allow program=""{app}\X32Facil.exe"" enable=yes"; Flags: runhidden; Tasks: firewall
 Filename: "{app}\X32Facil.exe"; Description: "Abrir o X32 Fácil agora"; Flags: postinstall nowait skipifsilent unchecked
+; atualização automática (instalador rodando em modo silencioso): reabre o programa como o usuário normal
+Filename: "{app}\X32Facil.exe"; Flags: nowait skipifnotsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""X32 Facil"""; Flags: runhidden; RunOnceId: "RemoverFirewall"

@@ -153,6 +153,10 @@ class Automix:
         f = self.fast.get(p)
         if f is None or not self._is_on(p):
             return False
+        vad = getattr(self.e, "vad", None)
+        if voice and vad is not None and vad.has(p):
+            # detector de voz (IA) tem resposta recente: ele decide, com o nível mínimo como trava
+            return vad.speaking(p) and f > self.cfg["min_level_db"]
         if voice:
             return (f > self.cfg["min_level_db"]
                     and f > self.floor.get(p, -120.0) + self.cfg["activity_margin_db"])
@@ -251,7 +255,13 @@ class Automix:
         if not live:
             self.share_offset = {}
             return
-        w = {p: _lin2(self.fast[p]) for p in live}
+        vad = getattr(self.e, "vad", None)
+        w = {}
+        for p in live:
+            w[p] = _lin2(self.fast[p])
+            if vad is not None and vad.has(p) and not vad.speaking(p):
+                w[p] *= 0.03          # IA diz que não é voz (é vazamento): conta ~15 dB a menos
+
         tot = sum(w.values())
         rng = self.cfg["share_range_db"]
         for p in live:
