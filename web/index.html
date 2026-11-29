@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X32 Transmissão</title>
+<style>
+  :root{
+    --bg:#101317; --panel:#181c22; --line:#262c35; --txt:#e8ecf1; --dim:#8b95a3;
+    --ok:#2fbf71; --warn:#f0b429; --bad:#e5484d; --acc:#3d8bfd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
+  header h1{font-size:17px;margin:0 6px 0 0;font-weight:650}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--dim)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
+  .dot.on{background:var(--ok)} .dot.sim{background:var(--warn)}
+  nav{margin-left:auto;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+  nav button{border:0;background:transparent;padding:8px 14px;border-radius:8px}
+  nav button.sel{background:#16345e}
+  .page{display:none;padding:14px} .page.on{display:block}
+  .opgrid{display:grid;grid-template-columns:minmax(300px,1fr) 2fr;gap:14px}
+  @media(max-width:900px){.opgrid{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin:0 0 10px;font-weight:600}
+  .col{display:flex;flex-direction:column;gap:14px}
+  button,select,input{font:inherit;color:var(--txt)}
+  button{background:#222832;border:1px solid #303846;border-radius:10px;padding:12px 14px;cursor:pointer;font-weight:600;touch-action:manipulation}
+  button:hover{border-color:#4a5566} button:active{transform:scale(.98)}
+  button.sel{background:#16345e;border-color:var(--acc)}
+  button.small{padding:6px 10px;font-size:13px;border-radius:8px}
+  button.danger{background:#3d1416;border-color:#7a2a2e}
+  button.primary{background:#16345e;border-color:var(--acc)}
+  input[type=text],select{background:#0f1216;border:1px solid #303846;border-radius:8px;padding:9px 10px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .big{font-size:18px;padding:18px}
+  .lufs{display:flex;align-items:baseline;gap:8px}
+  .lufs b{font-size:56px;font-variant-numeric:tabular-nums;font-weight:700;line-height:1}
+  .lufs span{color:var(--dim)}
+  .meter{position:relative;height:26px;background:#0b0d10;border-radius:6px;overflow:hidden;margin:12px 0 4px;border:1px solid var(--line)}
+  .meter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#2a7a4f,#2fbf71 70%,#f0b429 88%,#e5484d);transition:width .15s}
+  .meter .mom{position:absolute;top:0;bottom:0;width:2px;background:#fff9}
+  .meter .tgt{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--acc)}
+  .scale{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-top:10px;font-variant-numeric:tabular-nums}
+  .kv div:nth-child(odd){color:var(--dim)}
+  .warnTxt{color:var(--warn)} .badTxt{color:var(--bad)} .okTxt{color:var(--ok)}
+  .group{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#14181d}
+  .group .name{font-weight:650;display:flex;justify-content:space-between}
+  .group .name small{color:var(--dim);font-weight:500}
+  .mute{padding:16px}
+  .muted{background:#5a1418 !important;border-color:#b3373d !important;color:#fff}
+  .trim{display:flex;gap:6px} .trim button{flex:1;padding:8px}
+  .switch{display:flex;align-items:center;justify-content:space-between}
+  .log{font-size:13px;color:var(--dim);max-height:150px;overflow:auto}
+  .log div{padding:2px 0;border-bottom:1px solid #1e232a}
+  .hint{font-size:12px;color:var(--dim);margin:6px 0 0}
+  .empty{color:var(--dim);padding:10px 0}
+
+  /* mesa completa */
+  .banks{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .strips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+  .strip{flex:0 0 74px;background:#14181d;border:1px solid var(--line);border-radius:8px;padding:6px 5px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .strip .cbar{height:5px;width:100%;border-radius:3px;background:#333}
+  .strip .nm{font-size:12px;font-weight:650;text-align:center;height:30px;line-height:15px;overflow:hidden;word-break:break-word}
+  .strip .df{font-size:10px;color:var(--dim)}
+  .strip button{width:100%;padding:9px 0;font-size:12px}
+  .strip button.onbtn{background:#173b28;border-color:#2a6b47}
+  .strip input[type=range]{writing-mode:vertical-lr;direction:rtl;height:210px;width:34px;accent-color:#c9d1db;margin:0}
+  .strip .db{font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+
+  .strip button.eqbtn{padding:5px 0;font-size:11px;font-weight:600;background:#1b2330;border-color:#2c3a50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .strip button.eqbtn.has{background:#16345e;border-color:var(--acc)}
+
+  /* janela de presets */
+  .modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+  .modal.on{display:flex}
+  .mbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(1100px,100%);max-height:94vh;overflow:auto;padding:16px}
+  .mgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+  @media(max-width:900px){.mgrid{grid-template-columns:1fr}}
+  .cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:52vh;overflow:auto}
+  .plist button{text-align:left;font-size:13px;padding:10px}
+  .plist button.cur{border-color:var(--ok)}
+  canvas{width:100%;height:220px;background:#0b0d10;border:1px solid var(--line);border-radius:8px}
+  .pdesc{color:var(--txt);font-size:14px;margin:10px 0 6px}
+  .pdet{color:var(--dim);font-size:13px}
+  table.sug{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  table.sug td{padding:5px 6px;border-bottom:1px solid #1e232a}
+  table.sug select{width:100%}
+
+  /* automix */
+  .amrow{display:grid;grid-template-columns:14px 1fr 150px 60px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #1e232a;font-size:14px}
+  .amdot{width:10px;height:10px;border-radius:50%;background:#2a3038}
+  .amdot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+  .ambar{position:relative;height:10px;background:#0b0d10;border-radius:5px;border:1px solid var(--line)}
+  .ambar i{position:absolute;top:0;bottom:0;background:var(--acc);border-radius:5px}
+  .ambar b{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#4a5566}
+  .amv{font-variant-numeric:tabular-nums;text-align:right;color:var(--dim);font-size:13px}
+  .rule{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #1e232a}
+  .vu{width:8px;height:210px;background:#0b0d10;border-radius:4px;position:relative;overflow:hidden;border:1px solid var(--line)}
+  .vu i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#2fbf71 0%,#2fbf71 70%,#f0b429 85%,#e5484d 100%);height:0}
+  .fvu{display:flex;gap:4px;align-items:center}
+  .autob{font-size:10px;color:#9cc2ff;height:13px}
+  input[type=range].param{width:160px;accent-color:var(--acc)}
+
+  /* configurar */
+  .cfgcard{border:1px solid var(--line);border-radius:10px;padding:12px;background:#14181d;margin-bottom:10px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .chip{font-size:12px;padding:5px 9px;border-radius:99px;border:1px solid #303846;background:#1d222a;cursor:pointer;user-select:none}
+  .chip.sel{background:#16345e;border-color:var(--acc)}
+  .chip small{color:var(--dim)}
+  .pickhead{font-size:12px;color:var(--dim);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.8px}
+  .seg{justify-self:start;display:inline-flex;border:1px solid #303846;border-radius:8px;overflow:hidden}
+  .seg span{padding:6px 10px;font-size:13px;cursor:pointer;background:#1d222a;border-right:1px solid #303846}
+  .seg span:last-child{border-right:0}
+  .seg span.a{background:#173b28} .seg span.m{background:#5a1418} .seg span.n{background:#2a3038}
+  .sctable{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;align-items:center;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>X32 Transmissão</h1>
+  <span class="pill"><i class="dot" id="dX32"></i>Mesa <span id="tX32"></span></span>
+  <span class="pill"><i class="dot" id="dAUD"></i>Medição</span>
+  <span class="pill"><i class="dot" id="dOBS"></i>OBS</span>
+  <nav>
+    <button data-tab="op" class="sel">Operação</button>
+    <button data-tab="mesa">Mesa completa</button>
+    <button data-tab="cfg">Configurar</button>
+  </nav>
+</header>
+
+<!-- ======================= OPERAÇÃO ======================= -->
+<div class="page on" id="p-op"><div class="opgrid">
+  <div class="col">
+    <section>
+      <h2>Loudness da live (curto prazo)</h2>
+      <div class="lufs"><b id="st">--</b><span>LUFS · alvo <span id="tgt">-14</span></span></div>
+      <div class="meter"><div class="fill" id="fill"></div><div class="mom" id="mom"></div><div class="tgt" id="tgtm"></div></div>
+      <div class="scale"><span>-40</span><span>-30</span><span>-20</span><span>-10</span><span>0</span></div>
+      <div class="kv">
+        <div>Momentâneo</div><div id="m">--</div>
+        <div>Integrado (desde que zerou)</div><div id="i">--</div>
+        <div>True peak (máx.)</div><div id="tp">--</div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="act({action:'target',lufs:-16})">-16 (fala)</button>
+        <button onclick="act({action:'target',lufs:-14})">-14 (YouTube)</button>
+        <button onclick="act({action:'reset_integrated'})">Zerar integrado</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="switch"><h2 style="margin:0">Nivelador automático</h2>
+        <button id="agcBtn" onclick="act({action:'agc',enabled:!S.agc.enabled})">--</button></div>
+      <div class="kv">
+        <div>Master da live</div><div id="gain">--</div>
+        <div>Situação</div><div id="agcSt">--</div>
+      </div>
+      <button class="big" id="masterBtn" style="width:100%;margin-top:10px" onclick="act({action: S.agc.master_open ? 'fade_out' : 'fade_in'})">--</button>
+      <div class="row" style="margin-top:8px">
+        <button style="flex:1" onclick="act({action:'master_gain',db:-1})">Master −1 dB</button>
+        <button style="flex:1" onclick="act({action:'master_gain',db:1})">Master +1 dB</button>
+      </div>
+      <p class="hint">Sobe e desce o master da mesa da transmissão devagar para a live ficar sempre no alvo. No silêncio ele para, para não levantar ruído. Ele nunca abre o master sozinho: quem abre e fecha é o operador, pelo botão acima ou na mesa.</p>
+    </section>
+
+    <section>
+      <div class="switch"><h2 style="margin:0">Proteção contra estouro (OBS)</h2>
+        <button id="protBtn" onclick="act({action:'protection',enabled:!S.obs.protection})">--</button></div>
+      <div class="kv">
+        <div>Limitador</div><div id="protLim">--</div>
+        <div>Fonte</div><div id="protSrc">--</div>
+        <div>Situação</div><div id="protSt">--</div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="compBtn" onclick="act({action:'obs_compressor',enabled:!S.obs.compressor})">Compressor: --</button>
+      </div>
+      <p class="hint">O programa coloca o filtro Limitador na fonte de áudio da mesa no OBS e confere a cada 5 s se ele continua ligado. Nada passa do teto, mesmo num pico.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Momento do culto</h2>
+      <div class="grid" id="scenes"></div>
+    </section>
+    <section>
+      <h2>Grupos</h2>
+      <div class="grid" id="groups" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))"></div>
+    </section>
+    <section>
+      <div class="switch"><h2 style="margin:0">Automix inteligente</h2>
+        <div class="row">
+          <button class="small" id="amLearn" onclick="act({action:'automix_learn'})">Aprender mixagem</button>
+          <button id="amBtn" onclick="act({action:'automix',enabled:!S.automix.enabled})">--</button>
+        </div></div>
+      <div class="hint" id="amSt" style="margin:6px 0 4px"></div>
+      <div id="amGroups"></div>
+      <p class="hint">Quando a mixagem estiver boa, toque em <b>Aprender mixagem</b>. O automix guarda o equilíbrio e o mantém. A barra mostra quanto ele está corrigindo cada grupo, e o número negativo é o ducking (abaixar quando outro grupo entra). Se alguém mexer num fader, esse valor passa a valer.</p>
+    </section>
+
+    <section>
+      <h2>Masterização do master</h2>
+      <div class="row" id="presets"></div>
+    </section>
+    <section>
+      <h2>Registro</h2>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</div></div>
+
+<!-- ======================= MESA COMPLETA ======================= -->
+<div class="page" id="p-mesa">
+  <section>
+    <div class="banks" id="banks"></div>
+    <div class="strips" id="strips"></div>
+    <p class="hint">Verde = canal aberto. Vermelho = mutado. Tudo aqui mexe direto na X32 da transmissão.</p>
+  </section>
+</div>
+
+<!-- ======================= CONFIGURAR ======================= -->
+<div class="page" id="p-cfg"><div class="col">
+  <section>
+    <h2>Mesa</h2>
+    <div class="row">
+      <span>IP da X32 da transmissão</span>
+      <input type="text" id="ip" style="width:160px">
+      <button class="small primary" onclick="act({action:'set_ip',ip:$('ip').value})">Usar este IP</button>
+      <button class="small" onclick="discover()">Procurar mesa na rede</button>
+      <button class="small" onclick="act({action:'rescan'}).then(()=>setTimeout(loadMixer,1500))">Ler canais de novo</button>
+    </div>
+    <div id="found" class="row" style="margin-top:8px"></div>
+    <p class="hint" id="deskinfo"></p>
+  </section>
+
+  <section>
+    <div class="switch"><h2 style="margin:0">Automix</h2>
+      <button class="small primary" onclick="saveAutomix()">Salvar automix</button></div>
+    <div class="pickhead">1. Manter o equilíbrio entre estes grupos</div>
+    <div class="chips" id="amBal"></div>
+    <div class="pickhead">2. Regras de ducking (abaixar um grupo quando outro está ativo)</div>
+    <div id="amRules"></div>
+    <button class="small" style="margin-top:6px" onclick="AMC.duck_rules.push({when:'',duck:[],db:3});renderAMC()">+ Nova regra</button>
+    <div class="pickhead">3. Divisão de ganho (microfones de fala: o que está falando fica aberto, os parados abaixam)</div>
+    <div class="chips" id="amShare"></div>
+    <div class="pickhead">Ajustes</div>
+    <div class="sctable" style="grid-template-columns:260px 1fr">
+      <div>Correção máxima do equilíbrio</div><div class="row"><input type="range" class="param" min="1" max="12" step="0.5" id="amMax"><span id="amMaxV"></span></div>
+      <div>Velocidade da correção</div><div class="row"><input type="range" class="param" min="0.1" max="3" step="0.1" id="amSpd"><span id="amSpdV"></span></div>
+      <div>Quanto os microfones parados abaixam</div><div class="row"><input type="range" class="param" min="3" max="30" step="1" id="amRng"><span id="amRngV"></span></div>
+      <div>Instrumento conta como "tocando" acima de</div><div class="row"><input type="range" class="param" min="-70" max="-20" step="1" id="amInst"><span id="amInstV"></span></div>
+      <div>Voz conta como "ativa" acima do vazamento em</div><div class="row"><input type="range" class="param" min="4" max="20" step="1" id="amMarg"><span id="amMargV"></span></div>
+    </div>
+    <p class="hint" id="amDiag"></p>
+  </section>
+
+  <section>
+    <div class="switch"><h2 style="margin:0">Presets de canal pelos nomes</h2>
+      <div class="row"><button class="small" onclick="suggest()">Sugerir pelos nomes dos canais</button>
+      <button class="small primary" onclick="applySuggest()">Aplicar marcados</button></div></div>
+    <p class="hint">O programa lê o nome de cada canal na mesa (Bumbo, Caixa, Pregador…) e sugere o preset. Confira, troque o que precisar e aplique. Cada canal pode ser desfeito depois, pela aba Mesa completa → EQ → Desfazer.</p>
+    <div id="sug"></div>
+  </section>
+
+  <section>
+    <h2>Placa de áudio (o mesmo som que vai para o OBS)</h2>
+    <div class="row">
+      <select id="audDev" style="min-width:320px"></select>
+      <span>Canais</span><input type="text" id="audCh" style="width:70px" placeholder="1,2">
+      <button class="small" onclick="loadAudio()">Atualizar lista</button>
+      <button class="small primary" onclick="saveAudio()">Usar esta placa</button>
+    </div>
+    <p class="hint" id="audInfo"></p>
+  </section>
+
+  <section>
+    <h2>OBS (proteção contra estouro)</h2>
+    <div class="row">
+      <span>Endereço</span><input type="text" id="obsHost" style="width:130px">
+      <span>Porta</span><input type="text" id="obsPort" style="width:70px">
+      <span>Senha</span><input type="text" id="obsPass" placeholder="(se tiver)" style="width:140px">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span>Fonte de áudio da mesa no OBS</span>
+      <select id="obsSrc" style="min-width:220px"></select>
+      <button class="small" onclick="refreshInputs()">Atualizar lista</button>
+      <button class="small primary" onclick="saveObs()">Salvar OBS</button>
+    </div>
+    <p class="hint" id="obsInfo">No OBS: Ferramentas → Configurações do servidor WebSocket → Ativar servidor WebSocket. Se marcar “Ativar autenticação”, copie a senha para cá.</p>
+  </section>
+
+  <section>
+    <div class="switch"><h2 style="margin:0">Grupos</h2>
+      <div class="row"><button class="small" onclick="addGroup()">+ Novo grupo</button>
+      <button class="small primary" onclick="saveGroups()">Salvar grupos</button></div></div>
+    <p class="hint">Dê um nome e toque nos canais que fazem parte do grupo. Os nomes vêm da própria mesa.</p>
+    <div id="gedit" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <div class="switch"><h2 style="margin:0">Cenas (momentos do culto)</h2>
+      <div class="row"><button class="small" onclick="addScene()">+ Nova cena</button>
+      <button class="small primary" onclick="saveScenes()">Salvar cenas</button></div></div>
+    <p class="hint">Para cada grupo, escolha o que a cena faz: <b>Abrir</b>, <b>Mutar</b> ou <b>Não mexe</b>.</p>
+    <div id="sedit" style="margin-top:10px"></div>
+  </section>
+</div></div>
+
+<div class="modal" id="pmodal">
+  <div class="mbox">
+    <div class="switch">
+      <h2 style="margin:0;font-size:15px;text-transform:none;letter-spacing:0;color:var(--txt)" id="pTitle">Presets</h2>
+      <button class="small" onclick="closePresets()">Fechar</button>
+    </div>
+    <div class="mgrid" style="margin-top:12px">
+      <div>
+        <div class="cats" id="pCats"></div>
+        <div class="plist" id="pList"></div>
+      </div>
+      <div>
+        <canvas id="pCurve" width="900" height="440"></canvas>
+        <div class="pdesc" id="pDesc">Escolha um preset para ver a curva.</div>
+        <div class="pdet" id="pDet"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="primary" id="pApply" onclick="applyPreset()" disabled>Aplicar neste canal</button>
+          <button onclick="undoPreset()">Desfazer</button>
+          <button class="small danger" id="pDel" style="display:none" onclick="deleteMine()">Apagar meu preset</button>
+        </div>
+        <div class="cfgcard" style="margin-top:14px">
+          <div class="pdet" style="margin-bottom:6px">Ajustou o canal na mesa e ficou bom? Salve como seu preset:</div>
+          <div class="row"><input type="text" id="pMineName" placeholder="Ex.: Voz do Pr. João" style="flex:1">
+          <button class="small" onclick="saveMine()">Salvar meu preset</button></div>
+        </div>
+        <p class="hint">Pontos de partida, não regra: cada microfone e cada voz é diferente. Ajuste o ganho para os picos ficarem perto de −12 dBFS antes de aplicar. Isso vale só para a mesa da transmissão.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let S = null, MX = null, tab = 'op';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, u='') => v === null || v === undefined ? '--' : (v > 0 ? '+' : '') + v.toFixed(1) + u;
+const pct = v => v === null ? 0 : Math.max(0, Math.min(100, (v + 40) / 40 * 100));
+const X32COL = ['#3a3f47','#e5484d','#2fbf71','#f0b429','#3d8bfd','#c45ad6','#2ec5d3','#e8ecf1'];
+
+async function act(body){
+  try{
+    const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if(!j.ok) alertMsg(j.error);
+    poll();
+    return j;
+  }catch(e){ console.warn(e) }
+}
+function alertMsg(t){ console.warn(t); }
+
+/* ---------- abas ---------- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('sel', x === b));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + tab));
+  if(tab === 'mesa') loadMixer();
+  if(tab === 'cfg') openConfig();
+});
+
+/* ---------- operação ---------- */
+let built = '';
+function build(){
+  const key = JSON.stringify([S.scenes.map(s=>[s.id,s.label]), S.groups.map(g=>[g.id,g.label]), S.presets]);
+  if(key === built) return; built = key;
+  $('scenes').innerHTML = S.scenes.length ? S.scenes.map(s => `<button class="big" data-scene="${esc(s.id)}">${esc(s.label)}</button>`).join('')
+    : '<div class="empty">Nenhuma cena. Crie em Configurar.</div>';
+  document.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => act({action:'scene', id:b.dataset.scene}));
+  $('presets').innerHTML = S.presets.map(p => `<button data-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('');
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => act({action:'master', id:b.dataset.preset}));
+  $('groups').innerHTML = S.groups.length ? S.groups.map((g,i) => `
+    <div class="group">
+      <div class="name">${esc(g.label)}<small id="lv_${i}"></small></div>
+      <button class="mute" id="mu_${i}">MUTAR</button>
+      <div class="trim"><button id="tm_${i}">−1 dB</button><button id="tp_${i}">+1 dB</button></div>
+    </div>`).join('') : '<div class="empty">Nenhum grupo. Crie em Configurar.</div>';
+  S.groups.forEach((g,i) => {
+    $('mu_'+i).onclick = () => act({action:'group_mute', group:g.id, muted:!S.groups.find(x=>x.id===g.id).muted});
+    $('tm_'+i).onclick = () => act({action:'group_trim', group:g.id, db:-1});
+    $('tp_'+i).onclick = () => act({action:'group_trim', group:g.id, db:1});
+  });
+}
+
+function setDot(el, on, sim){ el.className = 'dot' + (sim ? ' sim' : on ? ' on' : ''); }
+
+function render(){
+  build();
+  setDot($('dX32'), S.x32.connected, S.x32.dry_run);
+  const info = S.x32.info && S.x32.info.name ? ` · ${S.x32.info.name}` : '';
+  $('tX32').textContent = S.x32.dry_run ? '(simulada)' : S.x32.ip + info;
+  setDot($('dAUD'), S.audio.ok, false);
+  $('dAUD').parentElement.title = S.audio.error || '';
+  setDot($('dOBS'), S.obs.connected, S.obs.dry_run);
+  $('dOBS').parentElement.title = S.obs.status || '';
+  $('protBtn').textContent = S.obs.protection ? 'LIGADA' : 'DESLIGADA';
+  $('protBtn').className = S.obs.protection ? 'sel' : 'muted';
+  $('protLim').textContent = S.obs.limiter_db.toFixed(1) + ' dB';
+  $('protSrc').textContent = S.obs.source || '(não escolhida)';
+  $('protSt').textContent = S.obs.status;
+  $('protSt').className = S.obs.status === 'ativa' ? 'okTxt' : S.obs.protection ? 'warnTxt' : '';
+  $('compBtn').textContent = 'Compressor: ' + (S.obs.compressor ? 'ligado' : 'desligado');
+  $('compBtn').className = S.obs.compressor ? 'sel' : '';
+
+  const L = S.loud;
+  $('st').textContent = L.short === null ? '--' : L.short.toFixed(1);
+  const d = L.short === null ? 0 : L.short - L.target;
+  $('st').className = L.short === null ? '' : Math.abs(d) <= 1.5 ? 'okTxt' : Math.abs(d) <= 4 ? 'warnTxt' : 'badTxt';
+  $('tgt').textContent = L.target;
+  $('fill').style.width = pct(L.short) + '%';
+  $('mom').style.left = pct(L.momentary) + '%';
+  $('tgtm').style.left = pct(L.target) + '%';
+  $('m').textContent = fmt(L.momentary, ' LUFS');
+  $('i').textContent = fmt(L.integrated, ' LUFS');
+  $('tp').textContent = fmt(L.tp_hold, ' dBTP');
+  $('tp').className = L.tp_hold !== null && L.tp_hold > -1 ? 'badTxt' : '';
+
+  $('agcBtn').textContent = S.agc.enabled ? 'LIGADO' : 'DESLIGADO';
+  $('agcBtn').className = S.agc.enabled ? 'sel' : '';
+  $('gain').textContent = S.agc.gain !== null && S.agc.gain < -80 ? '−∞' : fmt(S.agc.gain, ' dB');
+  $('agcSt').textContent = S.agc.status;
+  $('masterBtn').textContent = S.fading ? '…' : (S.agc.master_open ? '■ Fechar master (fade out)' : '▶ Abrir master (fade in)');
+  $('masterBtn').className = 'big ' + (S.agc.master_open ? 'stop' : 'go');
+
+  document.querySelectorAll('[data-scene]').forEach(b => b.classList.toggle('sel', b.dataset.scene === S.scene));
+  document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('sel', b.dataset.preset === S.preset));
+  S.groups.forEach((g,i) => {
+    const b = $('mu_'+i); if(!b) return;
+    b.classList.toggle('muted', g.muted);
+    b.textContent = g.muted ? 'MUTADO' : 'MUTAR';
+    $('lv_'+i).textContent = g.level === null ? '' : fmt(g.level, ' dB');
+  });
+  renderAutomix();
+  $('log').innerHTML = S.messages.map(m => `<div>${esc(m.t)} — ${esc(m.msg)}</div>`).join('');
+}
+
+async function poll(){
+  try{ S = await (await fetch('/api/state')).json(); render(); }catch(e){}
+}
+setInterval(poll, 300); poll();
+
+/* ---------- mesa completa ---------- */
+const BANKS = [
+  {id:'c1',  label:'Canais 1–16',  f:s => s.kind==='ch' && s.n<=16},
+  {id:'c2',  label:'Canais 17–32', f:s => s.kind==='ch' && s.n>16},
+  {id:'aux', label:'Aux In / FX',  f:s => s.kind==='auxin' || s.kind==='fxrtn'},
+  {id:'bus', label:'Buses',        f:s => s.kind==='bus'},
+  {id:'mst', label:'DCA / Matrix / Main', f:s => ['dca','mtx','main','mono'].includes(s.kind)},
+];
+let bank = 'c1', mixKey = '';
+const dragging = {};   // path -> horário em que soltou
+
+$('banks').innerHTML = BANKS.map(b => `<button class="small" data-bank="${b.id}">${b.label}</button>`).join('');
+document.querySelectorAll('[data-bank]').forEach(b => b.onclick = () => { bank = b.dataset.bank; mixKey=''; renderMixer(); });
+
+async function loadMixer(){
+  try{ MX = await (await fetch('/api/mixer')).json(); }catch(e){ return; }
+  if(tab === 'mesa') renderMixer();
+}
+setInterval(() => { if(tab === 'mesa') loadMixer(); }, 150);
+
+const label = s => s.name || s.default;
+function renderMixer(){
+  if(!MX) return;
+  document.querySelectorAll('[data-bank]').forEach(b => b.classList.toggle('sel', b.dataset.bank === bank));
+  const list = MX.strips.filter(BANKS.find(b => b.id === bank).f);
+  const key = bank + list.map(s => s.path + s.name + s.color + s.preset).join();
+  if(key !== mixKey){
+    mixKey = key;
+    $('strips').innerHTML = list.map((s,i) => `
+      <div class="strip">
+        <div class="cbar" style="background:${X32COL[(s.color||0)%8]}"></div>
+        <div class="nm">${esc(label(s))}</div>
+        <div class="df">${esc(s.name ? s.default : '')}</div>
+        ${(s.kind==='ch'||s.kind==='auxin') ? `<button class="eqbtn" id="se_${i}">EQ</button>` : ''}
+        <button id="sb_${i}">--</button>
+        <div class="fvu"><input type="range" min="0" max="1023" step="1" id="sf_${i}"><div class="vu"><i id="sv_${i}"></i></div></div>
+        <div class="db" id="sd_${i}">--</div>
+        <div class="autob" id="sa_${i}"></div>
+      </div>`).join('');
+    list.forEach((s,i) => {
+      if($('se_'+i)) $('se_'+i).onclick = () => openPresets(s);
+      $('sb_'+i).onclick = () => { s.on = !s.on; act({action:'strip_on', path:s.path, on:s.on}); paintStrip(s,i); };
+      const f = $('sf_'+i);
+      let last = 0;
+      f.oninput = () => {
+        dragging[s.path] = Infinity;
+        s.fader = f.value / 1023; s.db = faderDb(s.fader); paintStrip(s,i,true);
+        const now = Date.now();
+        if(now - last > 50){ last = now; act({action:'strip_fader', path:s.path, value:s.fader}); }
+      };
+      f.onchange = () => { act({action:'strip_fader', path:s.path, value:f.value/1023}); dragging[s.path] = Date.now(); };
+    });
+  }
+  list.forEach((s,i) => {
+    const busy = dragging[s.path] && (dragging[s.path] === Infinity || Date.now() - dragging[s.path] < 1000);
+    if(!busy) paintStrip(s,i);
+    else { const vu = $('sv_'+i); if(vu) vu.style.height = (s.meter == null ? 0 : Math.max(0, Math.min(100, (s.meter + 60) / 60 * 100))) + '%'; }
+  });
+}
+function paintStrip(s,i,skipFader){
+  const b = $('sb_'+i); if(!b) return;
+  const e = $('se_'+i);
+  if(e){ const p = PRESETS && presetById(s.preset); e.textContent = p ? p.label : 'EQ'; e.title = p ? p.label : 'Escolher preset'; e.classList.toggle('has', !!p); }
+  b.textContent = s.on === false ? 'MUTE' : s.on ? 'ON' : '--';
+  b.className = s.on === false ? 'muted' : s.on ? 'onbtn' : '';
+  if(!skipFader && s.fader !== null && s.fader !== undefined) $('sf_'+i).value = Math.round(s.fader*1023);
+  $('sd_'+i).textContent = s.fader ? fmt(s.db, ' dB') : '−∞';
+  const vu = $('sv_'+i); if(vu) vu.style.height = (s.meter === null || s.meter === undefined ? 0 : Math.max(0, Math.min(100, (s.meter + 60) / 60 * 100))) + '%';
+  const au = $('sa_'+i); if(au) au.textContent = s.auto && Math.abs(s.auto) >= 0.3 ? 'auto ' + fmt(s.auto) : '';
+}
+function faderDb(f){
+  if(f <= 0) return null;
+  if(f >= .5) return f*40-30; if(f >= .25) return f*80-50; if(f >= .0625) return f*160-70; return f*480-90;
+}
+
+/* ---------- automix (operação) ---------- */
+function renderAutomix(){
+  const A = S.automix; if(!A) return;
+  $('amBtn').textContent = A.enabled ? 'LIGADO' : 'DESLIGADO';
+  $('amBtn').className = A.enabled ? 'sel' : '';
+  $('amLearn').textContent = A.learning ? `Aprendendo… ${Math.ceil(A.learning)} s` : 'Aprender mixagem';
+  $('amLearn').className = 'small' + (A.learning ? ' sel' : '');
+  $('amSt').innerHTML = !A.meters_ok ? '<span class="badTxt">Sem medidores da mesa: o automix fica parado.</span>'
+    : `Situação: ${esc(A.status)}` + (A.config.balance_groups.length || A.config.duck_rules.length || A.config.share_channels.length ? '' : ' · <span class="warnTxt">configure em Configurar → Automix</span>');
+  const rel = A.groups.filter(g => g.in_balance || g.duck || A.config.duck_rules.some(r => r.when===g.id || r.duck.includes(g.id)));
+  const lim = A.config.max_correction_db || 6;
+  $('amGroups').innerHTML = rel.map(g => {
+    const v = g.balance || 0, w = Math.min(50, Math.abs(v)/lim*50);
+    return `<div class="amrow"><i class="amdot ${g.active?'on':''}" title="${g.active?'ativo':'parado'}"></i>
+      <div>${esc(g.label)}${g.in_balance && !g.learned ? ' <span class="hint">(não aprendido)</span>' : ''}</div>
+      <div class="ambar" title="equilíbrio">${g.in_balance ? `<i style="left:${v<0?50-w:50}%;width:${w}%"></i>` : ''}<b></b></div>
+      <div class="amv">${g.in_balance ? fmt(v) : '—'}${g.duck < -0.2 ? ` <span style="color:#9cc2ff">${g.duck.toFixed(1)}</span>` : ''}</div></div>`;
+  }).join('') || '<div class="empty">Nenhum grupo no automix ainda.</div>';
+}
+
+/* ---------- automix (configurar) ---------- */
+let AMC = null;
+function openAutomixCfg(){
+  const c = S.automix.config;
+  AMC = JSON.parse(JSON.stringify(c));
+  renderAMC();
+  const A = S.automix;
+  $('amDiag').textContent = A.meters_ok ? `Medidores da mesa chegando (${A.meters_src}).` : 'Os medidores da mesa não estão chegando. O automix precisa deles. Confira a conexão com a mesa.';
+}
+function renderAMC(){
+  const G = S.groups;
+  $('amBal').innerHTML = G.map(g => `<span class="chip ${AMC.balance_groups.includes(g.id)?'sel':''}" data-ab="${esc(g.id)}">${esc(g.label)}</span>`).join('');
+  document.querySelectorAll('[data-ab]').forEach(c => c.onclick = () => { const id=c.dataset.ab, k=AMC.balance_groups.indexOf(id); k>=0?AMC.balance_groups.splice(k,1):AMC.balance_groups.push(id); renderAMC(); });
+  const gopt = cur => '<option value="">— grupo —</option>' + G.map(g => `<option value="${esc(g.id)}" ${g.id===cur?'selected':''}>${esc(g.label)}</option>`).join('');
+  $('amRules').innerHTML = AMC.duck_rules.map((r,i) => `<div class="rule">
+      <span>Quando</span><select data-rw="${i}">${gopt(r.when)}</select><span>estiver ativo, abaixar</span>
+      <span class="chips" style="margin:0">${G.filter(g => g.id!==r.when).map(g => `<span class="chip ${r.duck.includes(g.id)?'sel':''}" data-rd="${i}" data-g="${esc(g.id)}">${esc(g.label)}</span>`).join('')}</span>
+      <span>em</span><input type="text" value="${r.db}" data-rdb="${i}" style="width:54px"><span>dB</span>
+      <button class="small danger" data-rx="${i}">Apagar</button></div>`).join('') || '<div class="hint">Nenhuma regra. Exemplo: quando <b>Vozes</b> estiver ativo, abaixar <b>Banda</b> em 3 dB; quando <b>Pregador</b> estiver ativo, abaixar <b>Banda</b> em 6 dB.</div>';
+  document.querySelectorAll('[data-rw]').forEach(x => x.onchange = () => { AMC.duck_rules[+x.dataset.rw].when = x.value; renderAMC(); });
+  document.querySelectorAll('[data-rd]').forEach(x => x.onclick = () => { const r=AMC.duck_rules[+x.dataset.rd], g=x.dataset.g, k=r.duck.indexOf(g); k>=0?r.duck.splice(k,1):r.duck.push(g); renderAMC(); });
+  document.querySelectorAll('[data-rdb]').forEach(x => x.oninput = () => AMC.duck_rules[+x.dataset.rdb].db = parseFloat(x.value.replace(',','.')) || 3);
+  document.querySelectorAll('[data-rx]').forEach(x => x.onclick = () => { AMC.duck_rules.splice(+x.dataset.rx,1); renderAMC(); });
+  const chans = MX ? MX.strips.filter(s => s.kind==='ch' || s.kind==='auxin') : [];
+  $('amShare').innerHTML = chans.map(s => `<span class="chip ${AMC.share_channels.includes(s.spec)?'sel':''}" data-sh="${esc(s.spec)}">${esc(s.name||s.default)}${s.name?` <small>${esc(s.default)}</small>`:''}</span>`).join('');
+  document.querySelectorAll('[data-sh]').forEach(c => c.onclick = () => { const id=c.dataset.sh, k=AMC.share_channels.indexOf(id); k>=0?AMC.share_channels.splice(k,1):AMC.share_channels.push(id); renderAMC(); });
+  const bind = (id, key, fmtv) => { const el=$(id); el.value = AMC[key]; $(id+'V').textContent = fmtv(+el.value); el.oninput = () => { AMC[key] = +el.value; $(id+'V').textContent = fmtv(+el.value); }; };
+  bind('amMax','max_correction_db', v => '±' + v + ' dB');
+  bind('amSpd','balance_speed_db_s', v => v.toFixed(1) + ' dB/s');
+  bind('amRng','share_range_db', v => '−' + v + ' dB');
+  bind('amInst','instrument_level_db', v => v + ' dBFS');
+  bind('amMarg','activity_margin_db', v => v + ' dB');
+}
+async function saveAutomix(){ await act({action:'automix_save', config:AMC}); await poll(); openAutomixCfg(); }
+
+/* ---------- presets de canal ---------- */
+let PRESETS = null, pStrip = null, pCat = null, pSel = null;
+async function loadPresets(){ PRESETS = await (await fetch('/api/presets')).json(); }
+loadPresets();
+function presetById(id){
+  if(!PRESETS || !id) return null;
+  for(const c of PRESETS.categorias) for(const p of c.presets) if(p.id === id) return p;
+  return PRESETS.meus.find(p => p.id === id) || null;
+}
+async function openPresets(s){
+  await loadPresets();
+  pStrip = s; pSel = presetById(s.preset);
+  pCat = pSel ? (PRESETS.meus.includes(pSel) ? 'meus' : PRESETS.categorias.find(c => c.presets.includes(pSel)).id) : PRESETS.categorias[0].id;
+  $('pTitle').textContent = `Preset para ${s.name || s.default}` + (s.name ? ` (${s.default})` : '') + (s.kind==='auxin' ? ' · Aux In: só EQ' : '');
+  renderPresetList(); showPreset(pSel);
+  $('pmodal').classList.add('on');
+}
+function closePresets(){ $('pmodal').classList.remove('on'); loadMixer(); }
+function renderPresetList(){
+  const cats = [...PRESETS.categorias.map(c => [c.id, c.label]), ['meus', 'Meus presets']];
+  $('pCats').innerHTML = cats.map(([id,l]) => `<button class="small ${id===pCat?'sel':''}" data-pc="${id}">${esc(l)}</button>`).join('');
+  document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { pCat = b.dataset.pc; renderPresetList(); });
+  const list = pCat === 'meus' ? PRESETS.meus : PRESETS.categorias.find(c => c.id === pCat).presets;
+  $('pList').innerHTML = list.length ? list.map(p => `<button data-pid="${esc(p.id)}" class="${pSel&&pSel.id===p.id?'sel':''} ${pStrip.preset===p.id?'cur':''}">${esc(p.label)}</button>`).join('')
+    : '<div class="empty">Nenhum ainda. Ajuste um canal na mesa e use “Salvar meu preset”.</div>';
+  document.querySelectorAll('[data-pid]').forEach(b => b.onclick = () => { pSel = presetById(b.dataset.pid); renderPresetList(); showPreset(pSel); });
+}
+function showPreset(p){
+  $('pApply').disabled = !p;
+  $('pDel').style.display = p && p.raw ? '' : 'none';
+  if(!p){ $('pDesc').textContent = 'Escolha um preset para ver a curva.'; $('pDet').textContent=''; drawCurve(null); return; }
+  if(p.raw){
+    $('pDesc').textContent = `Preset salvo da mesa${p.origem ? ' (copiado de ' + p.origem + ')' : ''}. Aplica exatamente o filtro, EQ, gate e compressor que estavam no canal.`;
+    $('pDet').textContent = ''; drawCurve(null); return;
+  }
+  $('pDesc').textContent = p.desc || '';
+  const c = p.comp, g = p.gate;
+  $('pDet').innerHTML = [
+    `Passa-altas: ${p.hpf ? p.hpf + ' Hz' : 'desligado'}`,
+    `Gate: ${g ? `${g.thr} dB, faixa ${g.range} dB` : 'desligado'}`,
+    `Compressor: ${c ? `${c.ratio}:1 a partir de ${c.thr} dB, ataque ${c.attack} ms, release ${c.release} ms, ganho +${c.makeup} dB` : 'desligado'}`,
+    `EQ: ` + p.eq.filter(b => b[2] !== 0 || ['lcut','hcut'].includes(b[0])).map(b => b[0]==='hcut' ? `corta acima de ${khz(b[1])}` : b[0]==='lcut' ? `corta abaixo de ${khz(b[1])}` : `${b[2]>0?'+':''}${b[2]} dB em ${khz(b[1])}`).join(' · ')
+  ].map(t => `<div>${esc(t)}</div>`).join('');
+  drawCurve(p);
+}
+const khz = f => f >= 1000 ? (f/1000).toFixed(f%1000?1:0).replace('.',',') + ' kHz' : f + ' Hz';
+
+function biquadMag(type, f0, gain, Q, f){
+  const fs = 48000, w0 = 2*Math.PI*f0/fs, A = Math.pow(10, gain/40), cw = Math.cos(w0), sw = Math.sin(w0), al = sw/(2*Q);
+  let b0,b1,b2,a0,a1,a2;
+  if(type==='peq'||type==='veq'){ b0=1+al*A; b1=-2*cw; b2=1-al*A; a0=1+al/A; a1=-2*cw; a2=1-al/A; }
+  else if(type==='lshv'||type==='hshv'){
+    const s = 2*Math.sqrt(A)*al, sg = type==='lshv' ? 1 : -1;
+    b0=A*((A+1)-sg*(A-1)*cw+s); b1=2*sg*A*((A-1)-sg*(A+1)*cw); b2=A*((A+1)-sg*(A-1)*cw-s);
+    a0=(A+1)+sg*(A-1)*cw+s; a1=-2*sg*((A-1)+sg*(A+1)*cw); a2=(A+1)+sg*(A-1)*cw-s;
+  }
+  else if(type==='lcut'||type==='hpf'){ b0=(1+cw)/2; b1=-(1+cw); b2=(1+cw)/2; a0=1+al; a1=-2*cw; a2=1-al; }
+  else if(type==='hcut'){ b0=(1-cw)/2; b1=1-cw; b2=(1-cw)/2; a0=1+al; a1=-2*cw; a2=1-al; }
+  else return 0;
+  const w = 2*Math.PI*f/fs, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2*w), s2 = Math.sin(2*w);
+  const nr = b0+b1*c1+b2*c2, ni = -(b1*s1+b2*s2), dr = a0+a1*c1+a2*c2, di = -(a1*s1+a2*s2);
+  return 10*Math.log10((nr*nr+ni*ni)/(dr*dr+di*di));
+}
+function drawCurve(p){
+  const cv = $('pCurve'), x = cv.getContext('2d'), W = cv.width, H = cv.height, R = 15;
+  x.clearRect(0,0,W,H);
+  const fx = f => Math.log(f/20)/Math.log(1000)*W, gy = g => H/2 - g/R*(H/2-14);
+  x.strokeStyle = '#232a33'; x.lineWidth = 1; x.fillStyle = '#6b7684'; x.font = '20px system-ui';
+  [50,100,200,500,1000,2000,5000,10000].forEach(f => { x.beginPath(); x.moveTo(fx(f),0); x.lineTo(fx(f),H); x.stroke(); x.fillText(khz(f).replace(' kHz','k').replace(' Hz',''), fx(f)+4, H-8); });
+  [-12,-6,0,6,12].forEach(g => { x.beginPath(); x.moveTo(0,gy(g)); x.lineTo(W,gy(g)); x.strokeStyle = g===0?'#3a4350':'#232a33'; x.stroke(); x.fillText((g>0?'+':'')+g, 6, gy(g)-4); });
+  if(!p || !p.eq) return;
+  x.beginPath(); x.lineWidth = 4; x.strokeStyle = '#3d8bfd';
+  for(let i=0;i<=400;i++){
+    const f = 20*Math.pow(1000, i/400);
+    let g = p.eq.reduce((acc,b) => acc + biquadMag(b[0], b[1], b[2], b[3], f), 0);
+    if(p.hpf) g += biquadMag('hpf', p.hpf, 0, 0.707, f);
+    g = Math.max(-R, Math.min(R, g));
+    i ? x.lineTo(fx(f), gy(g)) : x.moveTo(fx(f), gy(g));
+  }
+  x.stroke();
+}
+async function applyPreset(){
+  if(!pSel) return;
+  await act({action:'ch_preset', path:pStrip.path, preset:pSel.id});
+  pStrip.preset = pSel.id; renderPresetList();
+}
+async function undoPreset(){ await act({action:'ch_undo', path:pStrip.path}); pStrip.preset=''; renderPresetList(); }
+async function saveMine(){
+  const r = await act({action:'ch_preset_save', path:pStrip.path, label:$('pMineName').value});
+  if(r && r.ok){ $('pMineName').value=''; await loadPresets(); pCat='meus'; pSel=presetById(r.id); renderPresetList(); showPreset(pSel); }
+}
+async function deleteMine(){ if(!pSel||!pSel.raw) return; await act({action:'ch_preset_delete', id:pSel.id}); await loadPresets(); pSel=null; renderPresetList(); showPreset(null); }
+
+/* ---------- sugestão pelos nomes ---------- */
+let SUG = [];
+async function suggest(){
+  await loadPresets();
+  const r = await act({action:'ch_suggest'});
+  SUG = (r && r.items) || [];
+  const opts = cur => '<option value="">— nenhum —</option>' + PRESETS.categorias.map(c => `<optgroup label="${esc(c.label)}">${c.presets.map(p => `<option value="${p.id}" ${p.id===cur?'selected':''}>${esc(p.label)}</option>`).join('')}</optgroup>`).join('')
+    + (PRESETS.meus.length ? `<optgroup label="Meus presets">${PRESETS.meus.map(p => `<option value="${p.id}" ${p.id===cur?'selected':''}>${esc(p.label)}</option>`).join('')}</optgroup>` : '');
+  $('sug').innerHTML = SUG.length ? `<table class="sug">${SUG.map((it,i) => `<tr>
+      <td style="width:28px"><input type="checkbox" id="sk_${i}" ${it.preset && it.preset!==it.current ? 'checked' : ''}></td>
+      <td style="width:28%"><b>${esc(it.name)}</b> <span class="hint">${esc(it.default)}</span></td>
+      <td><select id="ss_${i}">${opts(it.preset)}</select></td>
+      <td style="width:22%" class="hint">${it.current ? 'atual: ' + esc((presetById(it.current)||{}).label||it.current) : ''}</td></tr>`).join('')}</table>`
+    : '<div class="empty">Nenhum canal com nome. Dê nome aos canais na mesa (ou em “Ler canais de novo”).</div>';
+  SUG.forEach((it,i) => $('ss_'+i).onchange = () => { $('sk_'+i).checked = !!$('ss_'+i).value; });
+}
+async function applySuggest(){
+  const items = SUG.map((it,i) => ({path:it.path, preset:$('ss_'+i).value, on:$('sk_'+i).checked})).filter(x => x.on && x.preset);
+  if(!items.length) return;
+  await act({action:'ch_preset_many', items});
+  suggest();
+}
+
+/* ---------- configurar ---------- */
+let G = [], SC = [];
+async function openConfig(){
+  await loadMixer(); await poll();
+  $('ip').value = S.x32.ip;
+  const inf = S.x32.info || {};
+  $('deskinfo').textContent = S.x32.connected ? `Conectado${inf.model ? ': ' + inf.model + ' “' + inf.name + '” versão ' + inf.version : ''}.` : 'Mesa não conectada. Confira o cabo de rede e o IP.';
+  $('obsHost').value = S.obs.host; $('obsPort').value = S.obs.port;
+  fillInputs(S.obs.inputs, S.obs.source);
+  G = S.groups.map(g => ({id:g.id, label:g.label, strips:[...g.strips], open:false}));
+  SC = S.scenes.map(s => ({id:s.id, label:s.label, mute:[...s.mute], unmute:[...s.unmute], mastering:s.mastering}));
+  renderGroups(); renderScenes(); openAutomixCfg(); loadAudio();
+}
+
+function fillInputs(list, cur){
+  const opts = [...new Set([...(list||[]), ...(cur ? [cur] : [])])];
+  $('obsSrc').innerHTML = '<option value="">— escolha —</option>' + opts.map(n => `<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+  if(!S.obs.connected) $('obsInfo').textContent = 'OBS não conectado: ' + S.obs.status + '. No OBS: Ferramentas → Configurações do servidor WebSocket → Ativar.';
+}
+async function refreshInputs(){
+  const r = await act({action:'obs_refresh'});
+  fillInputs((r && r.inputs) || [], $('obsSrc').value);
+}
+async function saveObs(){
+  const body = {action:'obs_save', host:$('obsHost').value, port:+$('obsPort').value || 4455, source:$('obsSrc').value};
+  if($('obsPass').value) body.password = $('obsPass').value;
+  await act(body); $('obsPass').value = '';
+}
+
+async function loadAudio(){
+  const r = await act({action:'audio_devices'}); if(!r) return;
+  const cur = (r.current||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  $('audDev').innerHTML = r.devices.map(d => { const k = d.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+    return `<option value="${esc(d.name)}" ${cur && k.includes(cur) ? 'selected' : ''}>${esc(d.name)} · ${d.inputs} entradas · ${esc(d.api)}</option>`; }).join('');
+  $('audCh').value = (r.channels||[1,2]).join(',');
+  $('audInfo').textContent = S.audio.ok ? `Medindo em: ${S.audio.device || r.current}` : `Sem medição: ${S.audio.error || 'escolha a placa'}`;
+}
+async function saveAudio(){
+  await act({action:'set_audio', device:$('audDev').value, channels:$('audCh').value.split(/[ ,;]+/).filter(Boolean).map(Number)});
+  setTimeout(async () => { await poll(); $('audInfo').textContent = S.audio.ok ? `Medindo em: ${S.audio.device}` : `Sem medição: ${S.audio.error}`; }, 800);
+}
+
+async function discover(){
+  $('found').innerHTML = '<span class="hint">Procurando…</span>';
+  const r = await act({action:'discover'});
+  const f = (r && r.found) || [];
+  $('found').innerHTML = f.length ? f.map(m => `<button class="small" data-ip="${esc(m.ip)}">${esc(m.ip)} · ${esc(m.model)} “${esc(m.name)}”</button>`).join('')
+    : '<span class="hint">Nenhuma mesa respondeu. O PC está na mesma rede da X32?</span>';
+  document.querySelectorAll('[data-ip]').forEach(b => b.onclick = () => { $('ip').value = b.dataset.ip; act({action:'set_ip', ip:b.dataset.ip}); });
+}
+
+function stripName(spec){
+  if(!MX) return spec;
+  const s = MX.strips.find(x => x.spec === spec);
+  return s ? (s.name ? `${s.name}` : s.default) : spec;
+}
+const PICK = [
+  ['Canais', s => s.kind==='ch'], ['Aux In', s => s.kind==='auxin'], ['FX Return', s => s.kind==='fxrtn'],
+  ['DCA', s => s.kind==='dca'], ['Buses', s => s.kind==='bus'],
+];
+
+function renderGroups(){
+  $('gedit').innerHTML = G.length ? G.map((g,gi) => `
+    <div class="cfgcard">
+      <div class="row">
+        <input type="text" value="${esc(g.label)}" placeholder="Nome do grupo" data-gl="${gi}" style="flex:1;min-width:160px">
+        <button class="small" data-gopen="${gi}">${g.open ? 'Fechar' : 'Escolher canais'}</button>
+        <button class="small danger" data-gdel="${gi}">Apagar</button>
+      </div>
+      <div class="chips">${g.strips.length ? g.strips.map(sp => `<span class="chip sel">${esc(stripName(sp))}</span>`).join('') : '<span class="hint">Nenhum canal ainda.</span>'}</div>
+      ${g.open ? PICK.map(([t,f]) => `<div class="pickhead">${t}</div><div class="chips">${
+        (MX ? MX.strips.filter(f) : []).map(s => `<span class="chip ${g.strips.includes(s.spec)?'sel':''}" data-gi="${gi}" data-sp="${esc(s.spec)}">${esc(s.name || s.default)}${s.name ? ` <small>${esc(s.default)}</small>` : ''}</span>`).join('')
+      }</div>`).join('') : ''}
+    </div>`).join('') : '<div class="empty">Nenhum grupo ainda.</div>';
+  document.querySelectorAll('[data-gl]').forEach(i => i.oninput = () => G[+i.dataset.gl].label = i.value);
+  document.querySelectorAll('[data-gopen]').forEach(b => b.onclick = () => { const g=G[+b.dataset.gopen]; g.open=!g.open; renderGroups(); });
+  document.querySelectorAll('[data-gdel]').forEach(b => b.onclick = () => { G.splice(+b.dataset.gdel,1); renderGroups(); });
+  document.querySelectorAll('[data-sp]').forEach(c => c.onclick = () => {
+    const g = G[+c.dataset.gi], sp = c.dataset.sp, k = g.strips.indexOf(sp);
+    if(k >= 0) g.strips.splice(k,1); else g.strips.push(sp);
+    renderGroups();
+  });
+}
+function addGroup(){ G.push({label:'', strips:[], open:true}); renderGroups(); }
+async function saveGroups(){
+  await act({action:'save_groups', groups:G.map(g => ({id:g.id, label:g.label, strips:g.strips}))});
+  await poll(); built=''; openConfig();
+}
+
+function renderScenes(){
+  const groups = S.groups;
+  $('sedit').innerHTML = SC.length ? SC.map((s,si) => `
+    <div class="cfgcard">
+      <div class="row">
+        <input type="text" value="${esc(s.label)}" placeholder="Nome da cena" data-sl="${si}" style="flex:1;min-width:160px">
+        <select data-sm="${si}"><option value="">Master: não muda</option>${S.presets.map(p => `<option value="${esc(p.id)}" ${p.id===s.mastering?'selected':''}>${esc(p.label)}</option>`).join('')}</select>
+        <button class="small danger" data-sdel="${si}">Apagar</button>
+      </div>
+      <div class="sctable">${groups.map(g => {
+        const st = s.unmute.includes(g.id) ? 'a' : s.mute.includes(g.id) ? 'm' : 'n';
+        return `<div>${esc(g.label)}</div><div class="seg">
+          <span class="${st==='a'?'a':''}" data-si="${si}" data-g="${esc(g.id)}" data-v="a">Abrir</span>
+          <span class="${st==='m'?'m':''}" data-si="${si}" data-g="${esc(g.id)}" data-v="m">Mutar</span>
+          <span class="${st==='n'?'n':''}" data-si="${si}" data-g="${esc(g.id)}" data-v="n">Não mexe</span></div>`;
+      }).join('') || '<div class="hint">Crie e salve grupos primeiro.</div>'}</div>
+    </div>`).join('') : '<div class="empty">Nenhuma cena ainda.</div>';
+  document.querySelectorAll('[data-sl]').forEach(i => i.oninput = () => SC[+i.dataset.sl].label = i.value);
+  document.querySelectorAll('[data-sm]').forEach(i => i.onchange = () => SC[+i.dataset.sm].mastering = i.value);
+  document.querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => { SC.splice(+b.dataset.sdel,1); renderScenes(); });
+  document.querySelectorAll('[data-v]').forEach(c => c.onclick = () => {
+    const s = SC[+c.dataset.si], g = c.dataset.g, v = c.dataset.v;
+    s.mute = s.mute.filter(x => x !== g); s.unmute = s.unmute.filter(x => x !== g);
+    if(v === 'a') s.unmute.push(g); if(v === 'm') s.mute.push(g);
+    renderScenes();
+  });
+}
+function addScene(){ SC.push({label:'', mute:[], unmute:[], mastering:''}); renderScenes(); }
+async function saveScenes(){
+  await act({action:'save_scenes', scenes:SC});
+  await poll(); built=''; openConfig();
+}
+</script>
+</body>
+</html>

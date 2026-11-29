@@ -1,0 +1,284 @@
+{
+  "_leia_me": "Ajuste os IPs, o nome da placa de áudio e os canais de cada grupo. Notação de canais: 'ch:1-16', 'ch:17', 'bus:5', 'dca:2', 'mtx:1', 'auxin:1-2', 'fxrtn:1', 'main', 'mg:3' (mute group 3).",
+  "x32": {
+    "ip": "192.168.10.212",
+    "dry_run": false
+  },
+  "obs": {
+    "_leia_me": "Só para a proteção: o programa cria e mantém ligado o Limitador na fonte de áudio da mesa no OBS. Não inicia nem para a live.",
+    "enabled": true,
+    "host": "192.168.10.252",
+    "port": 4455,
+    "password": "",
+    "source": "Mic/Aux",
+    "protection": true,
+    "limiter_db": -1.0,
+    "limiter_release_ms": 60,
+    "compressor": false,
+    "comp_threshold_db": -18.0,
+    "comp_ratio": 3.0
+  },
+  "web": {
+    "host": "0.0.0.0",
+    "port": 8032
+  },
+  "audio": {
+    "_leia_me": "Placa de áudio de onde vem o som que vai para o OBS (o mesmo L/R que o OBS captura). 'device' é parte do nome do dispositivo; rode 'python app.py --listar-audio' para ver os nomes.",
+    "enabled": true,
+    "device": "X_UF Wave In 01/02",
+    "samplerate": 48000,
+    "input_channels": [
+      1,
+      2
+    ],
+    "simulate": false
+  },
+  "loudness": {
+    "_leia_me": "YouTube/Facebook normalizam perto de -14 LUFS. Para fala, -16 costuma soar mais natural.",
+    "target_lufs": -14.0,
+    "peak_protect_db": -0.3,
+    "gate_lufs": -45.0,
+    "deadband_lu": 1.0,
+    "max_up_db_per_s": 0.6,
+    "max_down_db_per_s": 2.5,
+    "agc_strip": "main",
+    "agc_min_db": -20.0,
+    "agc_max_db": 6.0,
+    "agc_start_enabled": true
+  },
+  "groups": {
+    "banda": {
+      "label": "Banda",
+      "strips": [
+        "ch:1-12"
+      ]
+    },
+    "vozes": {
+      "label": "Vozes",
+      "strips": [
+        "ch:13-16"
+      ]
+    },
+    "pregador": {
+      "label": "Pregador",
+      "strips": [
+        "ch:17",
+        "ch:18"
+      ]
+    },
+    "playback": {
+      "label": "Playback/PC",
+      "strips": [
+        "auxin:1-2"
+      ]
+    },
+    "ambiente": {
+      "label": "Ambiência",
+      "strips": [
+        "ch:31-32"
+      ]
+    }
+  },
+  "scenes": {
+    "louvor": {
+      "label": "Louvor",
+      "mute": [
+        "pregador"
+      ],
+      "unmute": [
+        "banda",
+        "vozes",
+        "ambiente"
+      ],
+      "mastering": "louvor"
+    },
+    "pregacao": {
+      "label": "Pregação",
+      "mute": [
+        "banda",
+        "vozes",
+        "playback"
+      ],
+      "unmute": [
+        "pregador"
+      ],
+      "mastering": "fala"
+    },
+    "ministracao": {
+      "label": "Ministração (pregador + banda)",
+      "mute": [],
+      "unmute": [
+        "pregador",
+        "banda",
+        "vozes"
+      ],
+      "mastering": "louvor"
+    },
+    "video": {
+      "label": "Vídeo / Avisos",
+      "mute": [
+        "banda",
+        "vozes",
+        "pregador",
+        "ambiente"
+      ],
+      "unmute": [
+        "playback"
+      ],
+      "mastering": "neutro"
+    }
+  },
+  "mastering": {
+    "strip": "main",
+    "presets": {
+      "louvor": {
+        "label": "Master Louvor",
+        "eq": [
+          {
+            "type": "lcut",
+            "freq": 30,
+            "gain": 0,
+            "q": 0.7
+          },
+          {
+            "type": "lshv",
+            "freq": 90,
+            "gain": 1.5,
+            "q": 0.7
+          },
+          {
+            "type": "peq",
+            "freq": 320,
+            "gain": -1.5,
+            "q": 1.2
+          },
+          {
+            "type": "peq",
+            "freq": 2800,
+            "gain": -0.5,
+            "q": 1.5
+          },
+          {
+            "type": "hshv",
+            "freq": 10000,
+            "gain": 1.5,
+            "q": 0.7
+          },
+          {
+            "type": "hcut",
+            "freq": 18000,
+            "gain": 0,
+            "q": 0.7
+          }
+        ],
+        "comp": {
+          "thr": -18,
+          "ratio": 2.0,
+          "attack": 30,
+          "release": 250,
+          "knee": 3,
+          "makeup": 2
+        }
+      },
+      "fala": {
+        "label": "Master Fala",
+        "eq": [
+          {
+            "type": "lcut",
+            "freq": 85,
+            "gain": 0,
+            "q": 0.7
+          },
+          {
+            "type": "peq",
+            "freq": 220,
+            "gain": -2.0,
+            "q": 1.0
+          },
+          {
+            "type": "peq",
+            "freq": 500,
+            "gain": -1.0,
+            "q": 1.4
+          },
+          {
+            "type": "peq",
+            "freq": 3200,
+            "gain": 2.0,
+            "q": 1.0
+          },
+          {
+            "type": "peq",
+            "freq": 7000,
+            "gain": -1.5,
+            "q": 3.0
+          },
+          {
+            "type": "hshv",
+            "freq": 12000,
+            "gain": 1.0,
+            "q": 0.7
+          }
+        ],
+        "comp": {
+          "thr": -24,
+          "ratio": 3.0,
+          "attack": 10,
+          "release": 150,
+          "knee": 2,
+          "makeup": 4
+        }
+      },
+      "neutro": {
+        "label": "Master Neutro",
+        "eq": [
+          {
+            "type": "lcut",
+            "freq": 20,
+            "gain": 0,
+            "q": 0.7
+          },
+          {
+            "type": "peq",
+            "freq": 100,
+            "gain": 0,
+            "q": 1.0
+          },
+          {
+            "type": "peq",
+            "freq": 500,
+            "gain": 0,
+            "q": 1.0
+          },
+          {
+            "type": "peq",
+            "freq": 2000,
+            "gain": 0,
+            "q": 1.0
+          },
+          {
+            "type": "peq",
+            "freq": 8000,
+            "gain": 0,
+            "q": 1.0
+          },
+          {
+            "type": "hcut",
+            "freq": 20000,
+            "gain": 0,
+            "q": 0.7
+          }
+        ],
+        "comp": {
+          "thr": -10,
+          "ratio": 1.5,
+          "attack": 30,
+          "release": 250,
+          "knee": 3,
+          "makeup": 0
+        }
+      }
+    }
+  },
+  "fade_seconds": 6
+}

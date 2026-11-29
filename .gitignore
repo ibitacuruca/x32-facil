@@ -1,0 +1,10 @@
+# configuração local (tem a senha do OBS) — nunca enviar
+config.json
+config.simulacao.json
+presets_meus.json
+
+__pycache__/
+*.pyc
+build/
+dist/
+Output/
