@@ -47,7 +47,7 @@ Baixe o instalador da versão nova e instale por cima. A configuração é manti
 
 ## 1d. Gerar o instalador
 
-É automático: a cada envio para o GitHub, o Actions roda os testes, gera o executável (PyInstaller), testa o executável no modo treino e gera o instalador (Inno Setup), disponível em *Actions → execução → Artifacts*. Para publicar uma versão em **Releases**, crie uma tag `vX.Y.Z` (ex.: `git tag v1.0.1 && git push origin v1.0.1`) e lembre de atualizar `__version__` no `app.py`. Os arquivos ficam em `packaging/`.
+É automático: a cada envio para o GitHub, o Actions roda os testes, gera o executável (PyInstaller), testa o executável no modo treino e gera o instalador (Inno Setup), disponível em *Actions → execução → Artifacts*. Para publicar uma versão, crie uma **Release** no GitHub com a tag `vX.Y.Z` (ou envie a tag com `git push origin vX.Y.Z`); o instalador é anexado sozinho e lembre de atualizar `__version__` no `app.py`. Os arquivos ficam em `packaging/`.
 
 ## 2. Preparar a X32 da transmissão
 
