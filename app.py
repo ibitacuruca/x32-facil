@@ -97,6 +97,13 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
+    # acentos na janela preta do Windows (ou em saída redirecionada) não podem derrubar o programa
+    for _st in (sys.stdout, sys.stderr):
+        try:
+            _st.reconfigure(errors="replace")
+        except Exception:
+            pass
+
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
 

@@ -41,13 +41,14 @@ jobs:
       - name: Testar o executável no modo treino
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\X32Facil\X32Facil.exe -ArgumentList "--simular","--sem-navegador" -PassThru
+          $p = Start-Process -FilePath dist\X32Facil\X32Facil.exe -ArgumentList "--simular","--sem-navegador" -PassThru -RedirectStandardOutput saida.txt -RedirectStandardError erros.txt
           $ok = $false
           for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 2
             try { $r = Invoke-RestMethod http://127.0.0.1:8032/api/state; if ($r.x32.dry_run) { $ok = $true; break } } catch {}
           }
-          Stop-Process -Id $p.Id -Force
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Get-Content saida.txt, erros.txt -ErrorAction SilentlyContinue
           if (-not $ok) { throw "o executável não respondeu em http://127.0.0.1:8032" }
           Write-Host "Executável respondeu: mesa simulada =" $r.x32.dry_run
 
