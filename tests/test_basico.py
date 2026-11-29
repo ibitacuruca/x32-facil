@@ -432,6 +432,33 @@ def test_automix_usa_detector_de_voz():
         assert not am._chan_active(p, voice=True)         # IA diz que não é voz
 
 
+def test_atualizacao_versoes_e_bloqueios():
+    import tempfile
+    from atualizacao import parse_version, is_newer, pick_asset
+    assert parse_version("v1.10.2") == (1, 10, 2) and parse_version("1.1.0-dev.9") == (1, 1, 0)
+    assert is_newer("1.2.0", "1.1.9") and is_newer("v1.10.0", "1.9.0")
+    assert not is_newer("1.1.0", "1.1.0") and not is_newer("1.0.0", "1.1.0")
+    rel = {"assets": [{"name": "notas.txt"}, {"name": "X32Facil-Instalador-1.2.0.exe", "browser_download_url": "u"}]}
+    assert pick_asset(rel)["name"].endswith("1.2.0.exe")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        e = _engine_sim(td)
+        e.x32.dry_run = False                                  # finge mesa real para testar a trava
+        e.x32.state[e.x32.fader_addr(e.agc_path)] = 0.75        # master aberto (0 dB)
+        e.recorder.recording = True
+        u = e.updater
+        u.latest = {"version": "99.0.0", "url": "http://x", "size": 1, "sha256": "", "name": "a.exe",
+                    "notes": "", "page": ""}
+        assert u.available()
+        b = u.blockers()
+        assert "feche o master" in b and "pare a gravação multipista" in b
+        u.frozen = True
+        try:
+            u.install(); assert False
+        except ValueError as ex:
+            assert "feche o master" in str(ex)
+        e.recorder.recording = False
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

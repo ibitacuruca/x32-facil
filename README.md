@@ -36,7 +36,11 @@ Programa que controla a **X32 da transmissão** pela rede (OSC), com automaçõe
 
 ## 1b. Atualizar
 
-Baixe o instalador da versão nova e instale por cima. A configuração é mantida.
+**Automático (a partir da 1.1.0):** o programa procura versão nova ao abrir e a cada 6 horas. Quando houver, aparece uma faixa azul no topo da aba Operação com **Atualizar agora** (também em *Configurar → Atualização*). Ele baixa o instalador do GitHub, confere o arquivo (tamanho e SHA‑256), fecha, instala e abre de novo. A configuração é mantida. Por segurança, só atualiza com o **master fechado** e **sem gravação em andamento**. O Windows pede permissão de administrador.
+
+**Manual:** baixe o instalador em Releases e instale por cima.
+
+**Antivírus (Avast etc.):** programas feitos em Python e empacotados com PyInstaller às vezes são marcados por engano. Se acontecer: (1) no Avast, *Menu → Configurações → Geral → Exceções → Adicionar exceção* com a pasta `C:\Program Files\X32 Facil`; (2) envie o instalador como falso positivo em https://www.avast.com/false-positive-file-form.php. A solução definitiva é assinar o instalador digitalmente (projetos abertos podem conseguir assinatura gratuita pelo SignPath Foundation).
 
 ## 1c. Rodar pelo código-fonte (desenvolvimento)
 

@@ -227,6 +227,8 @@ class Engine:
                                    simulate=bool(cfg["audio"].get("simulate")))
         self.recorder = Recorder(self, self.capture)
         self.vad = VoiceDetector(self, self.capture)
+        from atualizacao import Updater
+        self.updater = Updater(self)
         self.player = None
         rp = cfg.get("replay")
         if rp:
@@ -265,6 +267,8 @@ class Engine:
         else:
             self.protect_status = "desativada no config"
         threading.Thread(target=self._watch_desk, daemon=True).start()
+        if not self.player:
+            self.updater.start()
 
     def _watch_desk(self):
         """Sempre que a mesa (re)conecta, lê nomes, cores, faders e mutes de tudo."""
@@ -703,12 +707,13 @@ class Engine:
             "rec": self.recorder.snapshot(),
             "voz": self.vad.snapshot(),
             "replay": self.player.snapshot() if self.player else None,
+            "update": self.updater.snapshot(),
         }
 
     # ------------------------------------------------------------ ações vindas da tela
     def action(self, a: dict):
         kind = a.get("action")
-        if kind not in ("obs_refresh", "audio_devices", "discover", "ch_suggest", "rec_devices"):
+        if kind not in ("obs_refresh", "audio_devices", "discover", "ch_suggest", "rec_devices", "update_check"):
             self.recorder.log_action(a)
         if kind == "group_mute": self.set_group_mute(a["group"], bool(a["muted"]))
         elif kind == "group_trim": self.trim_group(a["group"], float(a["db"]))
@@ -850,6 +855,15 @@ class Engine:
             plan, missing = plan_streams(devs, mc.get("device", "X_UF"), list(build_map(mc.get("mapa"))))
             return {"devices": AudioInput.list_devices(),
                     "plan": [{"name": n, "card": sorted(c)} for _, n, c in plan], "missing": missing}
+        # ---- atualização
+        elif kind == "update_check":
+            self.updater.check()
+            if self.updater.error:
+                raise ValueError(self.updater.error)
+            if not self.updater.available():
+                self.say(f"Você já tem a versão mais nova ({self.updater.snapshot()['current']})")
+        elif kind == "update_install":
+            self.updater.install()
         elif kind == "voz":
             self.vad.enable(bool(a["enabled"]))
             self.say(f"Detector de voz (IA) {'LIGADO' if self.vad.enabled else 'DESLIGADO'}"

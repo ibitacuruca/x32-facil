@@ -32,8 +32,13 @@ jobs:
         id: ver
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          BASE=$(python -c "from versao import __version__; print(__version__)")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+            if [[ "$V" != "$BASE" ]]; then echo "::error::tag v$V diferente de versao.py ($BASE)"; exit 1; fi
+          else V="${BASE}-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "num=$BASE" >> "$GITHUB_OUTPUT"
 
       - name: Gerar executável (PyInstaller)
         run: pyinstaller packaging/x32facil.spec --noconfirm
@@ -76,7 +81,7 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          & $iscc "/DAppVer=${{ steps.ver.outputs.v }}" packaging\instalador.iss
+          & $iscc "/DAppVer=${{ steps.ver.outputs.v }}" "/DAppVerNum=${{ steps.ver.outputs.num }}" packaging\instalador.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup falhou" }
 
       - uses: actions/upload-artifact@v4
