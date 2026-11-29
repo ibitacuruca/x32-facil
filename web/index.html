@@ -181,6 +181,26 @@
       </div>
       <p class="hint">O programa coloca o filtro Limitador na fonte de áudio da mesa no OBS e confere a cada 5 s se ele continua ligado. Nada passa do teto, mesmo num pico.</p>
     </section>
+
+    <section>
+      <div class="switch"><h2 style="margin:0">Gravação multipista</h2>
+        <button id="recBtn" onclick="recToggle()">--</button></div>
+      <div class="kv">
+        <div>Tempo</div><div id="recTime">--</div>
+        <div>Canais</div><div id="recTracks">--</div>
+        <div>Disco livre</div><div id="recFree">--</div>
+      </div>
+      <div class="hint" id="recSt" style="margin-top:6px"></div>
+      <p class="hint">Grava cada canal da mesa num arquivo (FLAC, sem perda) e tudo o que o operador e as automações fizeram. Serve para ouvir o culto depois, testar o automix e treinar a IA. Para sozinha se o disco ficar com pouco espaço.</p>
+    </section>
+
+    <section>
+      <div class="switch"><h2 style="margin:0">Detector de voz (IA)</h2>
+        <button id="vozBtn" onclick="act({action:'voz',enabled:!S.voz.configured})">--</button></div>
+      <div class="hint" id="vozSt" style="margin:6px 0 4px"></div>
+      <div id="vozCh"></div>
+      <p class="hint">Uma rede neural ouve cada microfone de voz e diz quem está falando ou cantando de verdade, em vez de só olhar o nível (que confunde com o som da banda vazando). O automix usa essa resposta no ducking e na divisão de ganho.</p>
+    </section>
   </div>
 
   <div class="col">
@@ -265,6 +285,24 @@
       <button class="small primary" onclick="applySuggest()">Aplicar marcados</button></div></div>
     <p class="hint">O programa lê o nome de cada canal na mesa (Bumbo, Caixa, Pregador…) e sugere o preset. Confira, troque o que precisar e aplique. Cada canal pode ser desfeito depois, pela aba Mesa completa → EQ → Desfazer.</p>
     <div id="sug"></div>
+  </section>
+
+  <section>
+    <div class="switch"><h2 style="margin:0">Gravação multipista e detector de voz</h2>
+      <div class="row"><button class="small" onclick="recTest()">Testar placa</button>
+      <button class="small primary" onclick="recSave()">Salvar</button></div></div>
+    <div class="row">
+      <span>Placa (parte do nome)</span><input type="text" id="mcDev" style="width:140px" placeholder="X_UF">
+      <span>Pasta</span><input type="text" id="recPasta" style="min-width:260px" placeholder="(Música\X32 Gravacoes)">
+      <span>Parar com menos de</span><input type="text" id="recMin" style="width:50px"><span>GB livres</span>
+    </div>
+    <div style="margin-top:8px"><span class="hint">Canais da placa → canais da mesa (um por linha, ex.: <code>9-16 = ch:1-8</code>). O par 1/2 é o Main do OBS: não use.</span></div>
+    <textarea id="mcMapa" rows="4" style="width:100%;margin-top:4px;font:13px ui-monospace,monospace;background:#0d1014;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <span>Detector de voz: canais</span><input type="text" id="vozCanais" style="min-width:220px" placeholder="(automático: grupos de voz + divisão de ganho)">
+      <span>Sensibilidade (limiar 0,1–0,95)</span><input type="text" id="vozLim" style="width:60px">
+    </div>
+    <p class="hint" id="mcInfo">Na mesa da transmissão: Routing → Card Output. Bloco 1–8 continua com o Main; nos blocos 9–16, 17–24 e 25–32 escolha as mesmas entradas que alimentam os canais que você quer gravar.</p>
   </section>
 
   <section>
@@ -442,6 +480,7 @@ function render(){
     $('lv_'+i).textContent = g.level === null ? '' : fmt(g.level, ' dB');
   });
   renderAutomix();
+  renderRec();
   $('log').innerHTML = S.messages.map(m => `<div>${esc(m.t)} — ${esc(m.msg)}</div>`).join('');
 }
 
@@ -525,6 +564,66 @@ function faderDb(f){
   if(f >= .5) return f*40-30; if(f >= .25) return f*80-50; if(f >= .0625) return f*160-70; return f*480-90;
 }
 
+
+/* ---------- gravação multipista e detector de voz ---------- */
+const hms = s => { s = Math.max(0, s|0); return `${(s/3600)|0}:${String(((s%3600)/60)|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; };
+async function recToggle(){
+  if(S.rec.recording){ if(confirmStop()) await act({action:'rec_stop'}); }
+  else await act({action:'rec_start', label:'culto'});
+}
+function confirmStop(){ return true; }
+function renderRec(){
+  const R = S.rec; if(!R) return;
+  $('recBtn').textContent = R.recording ? '■ PARAR' : '● GRAVAR';
+  $('recBtn').className = R.recording ? 'danger' : '';
+  $('recTime').textContent = R.recording ? hms(R.seconds) + (R.mb ? ` · ${(R.mb/1000).toFixed(1)} GB` : '') : '--';
+  const nmap = Object.keys((R.capture||{}).canais||{}).length;
+  $('recTracks').textContent = R.recording ? `${R.tracks} gravando` : `${nmap} no mapa`;
+  $('recFree').textContent = R.free_gb === null ? '--' : `${R.free_gb.toFixed(0)} GB`;
+  $('recFree').className = R.free_gb !== null && R.free_gb < R.min_free_gb * 1.5 ? 'warnTxt' : '';
+  const err = R.error || (R.capture && R.capture.error);
+  $('recSt').innerHTML = err ? `<span class="badTxt">${esc(err)}</span>`
+    : R.recording ? `Gravando em ${esc(R.folder)}` + (R.dropped ? ` · <span class="warnTxt">${R.dropped} blocos perdidos</span>` : '')
+    : R.stop_reason ? `Última gravação: ${esc(R.folder)} (${esc(R.stop_reason)})` : `Pasta: ${esc(R.base)}`;
+  const V = S.voz; if(!V) return;
+  $('vozBtn').textContent = V.configured ? 'LIGADO' : 'DESLIGADO';
+  $('vozBtn').className = V.configured ? 'sel' : '';
+  $('vozSt').innerHTML = V.error ? `<span class="${V.enabled ? 'warnTxt' : 'badTxt'}">${esc(V.error)}</span>`
+    : V.enabled ? 'Ouvindo os microfones de voz.' : 'Desligado: o automix usa só o nível dos medidores.';
+  $('vozCh').innerHTML = V.enabled ? V.canais.map(c => {
+    const p = c.prob === null ? null : Math.round(c.prob*100);
+    return `<div class="amrow"><i class="amdot ${c.falando?'on':''}"></i><div>${esc(c.nome || c.canal)}</div>
+      <div class="ambar"><i style="left:0;width:${p||0}%"></i></div><div class="amv">${p === null ? 'sem áudio' : p + '%'}</div></div>`;
+  }).join('') : '';
+}
+function openRecCfg(){
+  const C = S.rec.capture || {};
+  $('mcDev').value = C.device || '';
+  $('recPasta').value = S.rec.base || '';
+  $('recMin').value = S.rec.min_free_gb;
+  $('mcMapa').value = (C.mapa || []).map(m => `${m.placa} = ${m.canais}`).join('\n');
+  $('vozCanais').value = '';
+  $('vozLim').value = S.voz.limiar;
+}
+async function recSave(){
+  const mapa = $('mcMapa').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const [placa, canais] = l.split('=').map(x => (x||'').trim()); return {placa, canais}; });
+  const r = await act({action:'rec_config', device:$('mcDev').value, pasta:$('recPasta').value,
+                       min_livre_gb:+$('recMin').value || 20, mapa});
+  if(r && !r.ok){ $('mcInfo').innerHTML = `<span class="badTxt">${esc(r.error)}</span>`; return; }
+  const vc = $('vozCanais').value.trim();
+  await act({action:'voz_config', limiar:+String($('vozLim').value).replace(',','.') || 0.5,
+             ...(vc ? {canais: vc.split(/[ ,;]+/)} : {})});
+  $('mcInfo').innerHTML = '<span class="okTxt">Salvo.</span>';
+}
+async function recTest(){
+  $('mcInfo').textContent = 'Procurando a placa…';
+  const r = await act({action:'rec_devices'}); if(!r) return;
+  if(r.error){ $('mcInfo').innerHTML = `<span class="badTxt">${esc(r.error)}</span>`; return; }
+  const ok = (r.plan||[]).map(p => `${esc(p.name)}: canais ${p.card.join(', ')}`).join('<br>');
+  $('mcInfo').innerHTML = (ok ? `<span class="okTxt">Encontrado:</span><br>${ok}` : '<span class="badTxt">Nenhum canal do mapa encontrado nessa placa.</span>')
+    + (r.missing && r.missing.length ? `<br><span class="warnTxt">Faltando: ${r.missing.join(', ')}</span>` : '');
+}
 /* ---------- automix (operação) ---------- */
 function renderAutomix(){
   const A = S.automix; if(!A) return;
@@ -707,7 +806,7 @@ async function openConfig(){
   fillInputs(S.obs.inputs, S.obs.source);
   G = S.groups.map(g => ({id:g.id, label:g.label, strips:[...g.strips], open:false}));
   SC = S.scenes.map(s => ({id:s.id, label:s.label, mute:[...s.mute], unmute:[...s.unmute], mastering:s.mastering}));
-  renderGroups(); renderScenes(); openAutomixCfg(); loadAudio();
+  renderGroups(); renderScenes(); openAutomixCfg(); loadAudio(); openRecCfg();
 }
 
 function fillInputs(list, cur){

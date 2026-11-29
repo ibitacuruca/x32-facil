@@ -47,7 +47,7 @@ Baixe o instalador da versão nova e instale por cima. A configuração é manti
 
 ## 1d. Gerar o instalador
 
-É automático: a cada envio para o GitHub, o Actions roda os testes, gera o executável (PyInstaller), testa o executável no modo treino e gera o instalador (Inno Setup), disponível em *Actions → execução → Artifacts*. Para publicar uma versão, crie uma **Release** no GitHub com a tag `vX.Y.Z` (ou envie a tag com `git push origin vX.Y.Z`); o instalador é anexado sozinho e lembre de atualizar `__version__` no `app.py`. Os arquivos ficam em `packaging/`.
+É automático: a cada envio para o GitHub, o Actions roda os testes, gera o executável (PyInstaller), testa o executável no modo treino e gera o instalador (Inno Setup), disponível em *Actions → execução → Artifacts*. Para publicar uma versão, crie uma **Release** no GitHub com a tag `vX.Y.Z` (ou envie a tag com `git push origin vX.Y.Z`); o instalador é anexado sozinho e lembre de atualizar `__version__` no `versao.py`. Os arquivos ficam em `packaging/`.
 
 ## 2. Preparar a X32 da transmissão
 
@@ -100,6 +100,34 @@ Tudo fica salvo no `config.json`. No modo simulação, as alterações vão para
 - Na aba **Mesa completa**, cada canal mostra o medidor e, embaixo, quanto o automix está corrigindo (“auto −3,0”).
 - **Calibração na primeira vez:** confira na Mesa completa se os medidores mexem junto com o som. Se os instrumentos não aparecerem como “tocando” (bolinha verde no painel), baixe o ajuste “Instrumento conta como tocando acima de”.
 
+## 4d. Gravação multipista
+
+Grava cada canal da mesa num arquivo e tudo o que o operador e as automações fizeram. Serve para ouvir o culto depois, testar o automix fora do culto e treinar a IA (veja `ia/README.md`).
+
+**Preparar a mesa da transmissão (uma vez só).** Nada muda no som da live: o par 1/2 da placa continua levando o Main para o OBS.
+1. *Setup → Card*: deixe a placa USB em **32 in / 32 out**.
+2. *Routing → Home*: veja de onde vêm os canais (ex.: canais 1–8 ← **AES50‑A 1‑8**, canais 9–16 ← **AES50‑A 9‑16**…).
+3. *Routing → Card Out*: o bloco **1‑8** fica como está (Out 1‑8, com o Main no 1/2). Nos blocos **9‑16**, **17‑24** e **25‑32**, escolha as mesmas entradas que alimentam os canais que você quer gravar (pelo padrão do programa: canais 1‑8, 9‑16 e 25‑32).
+4. No programa: *Configurar → Gravação multipista* → **Testar placa**. Ele mostra quais canais da placa achou. Se mudar a escolha dos blocos, ajuste o mapa (ex.: `9-16 = ch:1-8`).
+
+**Gravar.** Aba Operação → **● GRAVAR**. Cada culto vira uma pasta em `Música\X32 Gravacoes`:
+- `01 Kick.flac`, `02 Snare.flac`… um arquivo por canal (FLAC 24 bits, sem perda; ~6 a 8 GB por hora com 24 canais);
+- `eventos.jsonl` — 10 vezes por segundo: faders, mutes, Main, cena, LUFS, nivelador, automix e detector de voz;
+- `acoes.jsonl` — cada botão tocado no painel (senhas nunca são gravadas);
+- `sessao.json` — mapa dos canais, nomes, grupos e horários.
+
+A gravação para sozinha se o disco ficar com pouco espaço (padrão: 20 GB livres) ou depois de 4 horas.
+
+**Reproduzir no modo treino:** `X32Facil.exe --reproduzir "PASTA_DA_GRAVACAO"` (ou `python app.py --reproduzir ...`). O programa "toca" o culto como se estivesse ao vivo; dá para testar o automix e o detector de voz com o som real.
+
+## 4e. Detector de voz (IA)
+
+Uma rede neural pequena ([Silero VAD](https://github.com/snakers4/silero-vad), licença MIT, roda no processador) ouve cada microfone de voz pela placa USB e diz quem está **falando ou cantando de verdade**. O automix usa essa resposta no ducking e na divisão de ganho, em vez de só olhar o nível (que confunde com o som da banda vazando no microfone).
+
+- Liga na aba Operação → **Detector de voz (IA)**. Os canais vêm dos grupos que disparam ducking e dos mics da divisão de ganho (ou escolha em *Configurar*).
+- Precisa que esses canais estejam no mapa da placa (seção 4d). Canal fora do mapa continua usando o medidor, como antes.
+- Sensibilidade: *Configurar → limiar* (0,5 padrão; menor = detecta mais fácil).
+
 ## 5. Uso no culto
 
 1. Abra o `iniciar.bat`. As bolinhas no topo ficam verdes (Mesa e Medição).
@@ -128,6 +156,11 @@ Se vocês preferirem não mexer no Main (por exemplo, porque ele também aliment
 - `engine.py` — automações (nivelador, cenas, grupos, fade, proteção no OBS) e editor de grupos/cenas
 - `presets_canais.json` — biblioteca de presets por voz/instrumento
 - `automix.py` — automix inteligente (equilíbrio, ducking, divisão de ganho)
+- `multicanal.py` — captura dos canais da placa USB da X32
+- `gravacao.py` — gravação multipista e registro do que o operador fez
+- `voz.py` — detector de voz com IA (Silero VAD, modelo em `modelos/`)
+- `reproducao.py` — reproduz um culto gravado no modo treino
+- `ia/` — ferramentas para testar modelos de mixagem com IA nas gravações
 - `obs_client.py` — cliente do obs‑websocket v5 (só para os filtros de proteção)
 - `x32.py` — driver OSC da X32 (faders, mutes, EQ, compressor, mute groups, DCAs)
 - `loudness.py` — medidor LUFS (momentâneo, curto prazo, integrado, true peak)

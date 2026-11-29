@@ -47,9 +47,28 @@ jobs:
             Start-Sleep -Seconds 2
             try { $r = Invoke-RestMethod http://127.0.0.1:8032/api/state; if ($r.x32.dry_run) { $ok = $true; break } } catch {}
           }
+          $falhou = ""
+          if ($ok) {
+            # gravação multipista e detector de voz (IA) dentro do executável
+            $grav = Join-Path $env:RUNNER_TEMP "grav"
+            $post = { param($b) Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8032/api/action -Body ($b | ConvertTo-Json -Compress -Depth 5) -ContentType "application/json" }
+            & $post @{action="rec_config"; pasta=$grav; min_livre_gb=1} | Out-Null
+            & $post @{action="rec_start"; label="ci"} | Out-Null
+            & $post @{action="voz_config"; canais=@("ch:1")} | Out-Null
+            & $post @{action="voz"; enabled=$true} | Out-Null
+            Start-Sleep -Seconds 4
+            $s = Invoke-RestMethod http://127.0.0.1:8032/api/state
+            & $post @{action="rec_stop"} | Out-Null
+            Start-Sleep -Seconds 3
+            $flacs = @(Get-ChildItem -Path $grav -Recurse -Filter *.flac)
+            Write-Host "Gravação: $($flacs.Count) arquivos FLAC; detector de voz ligado = $($s.voz.enabled) $($s.voz.error)"
+            if ($flacs.Count -lt 24) { $falhou = "gravação multipista não gerou os arquivos" }
+            if (-not $s.voz.enabled) { $falhou = "detector de voz não ligou: $($s.voz.error)" }
+          }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Get-Content saida.txt, erros.txt -ErrorAction SilentlyContinue
           if (-not $ok) { throw "o executável não respondeu em http://127.0.0.1:8032" }
+          if ($falhou) { throw $falhou }
           Write-Host "Executável respondeu: mesa simulada =" $r.x32.dry_run
 
       - name: Gerar instalador (Inno Setup)

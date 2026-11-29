@@ -17,7 +17,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 from engine import Engine
 
-__version__ = "1.0.0"
+from versao import __version__
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, "frozen", False)  # True quando roda pelo instalador (PyInstaller)
@@ -94,6 +94,10 @@ def main():
     ap.add_argument("--simular", action="store_true")
     ap.add_argument("--listar-audio", action="store_true")
     ap.add_argument("--sem-navegador", action="store_true")
+    ap.add_argument("--reproduzir", metavar="PASTA",
+                    help="modo treino tocando um culto gravado (pasta da gravação multipista)")
+    ap.add_argument("--inicio", default="", help="com --reproduzir: começar em MM:SS")
+    ap.add_argument("--repetir", action="store_true", help="com --reproduzir: recomeçar ao terminar")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
@@ -125,6 +129,8 @@ def main():
     if args.config is None:
         args.config = os.path.join(data_dir(), "config.json")
         ensure_config(args.config)
+    if args.reproduzir:
+        args.simular = True
     config_path = args.config
     if args.simular:
         # no treino, as alterações vão para um arquivo separado e não estragam o config real
@@ -152,6 +158,10 @@ def main():
         cfg["x32"]["dry_run"] = True
         cfg["audio"]["simulate"] = True
         cfg.setdefault("obs", {})["dry_run"] = True
+    if args.reproduzir:
+        from reproducao import parse_time
+        cfg["audio"]["replay"] = True
+        cfg["replay"] = {"pasta": args.reproduzir, "inicio": parse_time(args.inicio), "repetir": args.repetir}
 
     engine = Engine(cfg, config_path)
     engine.start()

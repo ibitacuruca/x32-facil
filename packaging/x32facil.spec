@@ -12,8 +12,10 @@ a = Analysis(
         (os.path.join(ROOT, "web"), "web"),
         (os.path.join(ROOT, "presets_canais.json"), "."),
         (os.path.join(ROOT, "config.exemplo.json"), "."),
+        (os.path.join(ROOT, "modelos"), "modelos"),
     ],
-    hiddenimports=["automix", "scipy.signal", "sounddevice"],
+    hiddenimports=["automix", "multicanal", "gravacao", "voz", "reproducao", "versao",
+                   "scipy.signal", "sounddevice", "soundfile", "onnxruntime"],
     excludes=["tkinter", "matplotlib", "PIL", "pytest", "IPython"],
     noarchive=False,
 )
