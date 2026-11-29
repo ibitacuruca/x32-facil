@@ -63,6 +63,8 @@ class Player:
         self.loop = loop
         self.pos = self.start_s
         self.finished = False
+        self._stop = threading.Event()
+        self._thread = None
         self._applied = {}        # fader/on que o "operador" deixou (último aplicado)
 
     def _load_events(self):
@@ -80,7 +82,8 @@ class Player:
     def start(self):
         cap = self.e.capture
         cap.external = True
-        threading.Thread(target=self._loop, daemon=True).start()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
         self.e.say(f"Reproduzindo gravação: {os.path.basename(self.folder)} "
                    f"({len(self.tracks)} canais, {self.duration / 60:.0f} min)")
 
@@ -131,7 +134,7 @@ class Player:
         if ev_i:
             ev_i = self._apply_operator(self.start_s, max(0, ev_i - 1))
         t_wall = time.time()
-        while True:
+        while not self._stop.is_set():
             blocks, mix = {}, np.zeros(n, dtype=np.float32)
             for c, p, sf_ in self.tracks:
                 y = sf_.read(n, dtype="float32", always_2d=False)
@@ -168,6 +171,17 @@ class Player:
                     return
             t_wall += BLOCK_S
             time.sleep(max(0.0, t_wall - time.time()))
+
+    def stop(self):
+        """Para a reprodução e fecha os arquivos (no Windows, arquivo aberto não pode ser apagado)."""
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=2)
+        for _, _, sf_ in self.tracks:
+            try:
+                sf_.close()
+            except Exception:
+                pass
 
     def snapshot(self):
         return {"folder": self.folder, "pos": round(self.pos, 1), "duration": round(self.duration, 1),

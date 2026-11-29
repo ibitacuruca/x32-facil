@@ -346,7 +346,7 @@ def _engine_sim(tmpdir):
 def test_gravacao_multipista_simulada():
     import json, tempfile
     import soundfile as sf
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         e = _engine_sim(td)
         e.start()
         time.sleep(0.5)
@@ -384,7 +384,7 @@ def test_reproducao_de_gravacao():
     import soundfile as sf
     from engine import Engine
     from x32 import fader_to_db
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         rec = os.path.join(td, "culto"); os.makedirs(rec)
         fs = 48000
         t = np.arange(fs * 3) / fs
@@ -406,12 +406,13 @@ def test_reproducao_de_gravacao():
         assert abs(fader_to_db(e.x32.state["/ch/05/mix/fader"]) + 10) < 0.5   # operador repetido
         assert e.audio.meter.momentary() > -40                      # mesa virtual alimenta o LUFS
         e.save_config()
+        e.player.stop()
         assert "replay" not in json.load(open(e.config_path, encoding="utf-8"))
 
 
 def test_automix_usa_detector_de_voz():
     import tempfile
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         e = _engine_sim(td)
         am = e.automix
         e.x32._fake_desk()
